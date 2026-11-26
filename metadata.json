@@ -1,0 +1,6 @@
+{
+  "name": "ARKAS & Dapodik Pintar",
+  "description": "Aplikasi Rencana Kegiatan dan Anggaran Sekolah (ARKAS) terintegrasi Dapodik untuk pelaporan keuangan sekolah otomatis dan perankingan program prioritas, unggulan, dan pilihan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
