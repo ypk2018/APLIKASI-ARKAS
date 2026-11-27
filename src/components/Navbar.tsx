@@ -19,7 +19,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'dapodik', label: 'Import Data (ARKAS & Raport)', icon: Building2, badge: isSynced ? 'Terimport' : 'Belum' },
+    { id: 'dapodik', label: 'Input Data (ARKAS & Raport)', icon: Building2, badge: isSynced ? 'Terimport' : 'Belum' },
     { id: 'rating', label: 'Perankingan Program', icon: Star },
     { id: 'rkas', label: 'Penyusunan RKAS', icon: FileSpreadsheet },
     { id: 'reporting', label: 'Pelaporan & SPJ', icon: FileText },

@@ -77,10 +77,10 @@ export const DapodikUpload: React.FC<DapodikUploadProps> = ({
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center space-x-2">
             <Database className="w-6 h-6 text-emerald-600" />
-            <span>Import Data: Dokumen ARKAS & Dokumen Rapor Pendidikan</span>
+            <span>Input & Import Data: Dokumen ARKAS & Rapor Pendidikan</span>
           </h2>
           <p className="text-sm text-slate-500 mt-1">
-            Upload dokumen ARKAS (PDF) dan Rapor Pendidikan (Excel/PDF) untuk memperbarui seluruh data profil, anggaran, dan indikator mutu sekolah secara otomatis.
+            Upload dokumen ARKAS dan Rapor Pendidikan dalam format PDF, Excel, Word, atau format dokumen lainnya untuk memperbarui seluruh data profil, anggaran, dan indikator mutu sekolah secara otomatis.
           </p>
         </div>
       </div>
@@ -102,31 +102,41 @@ export const DapodikUpload: React.FC<DapodikUploadProps> = ({
             <div>
               <h3 className="font-bold text-slate-900 text-base mb-2 flex items-center space-x-2">
                 <FileText className="w-5 h-5 text-blue-600" />
-                <span>1. Upload Dokumen ARKAS (.pdf)</span>
+                <span>1. Upload Dokumen ARKAS (PDF / Excel / Word / dll)</span>
               </h3>
               <p className="text-xs text-slate-500 mb-6">
-                Upload rincian kertas kerja / anggaran dari aplikasi ARKAS sekolah.
+                Upload rincian kertas kerja / anggaran dari aplikasi ARKAS sekolah dalam berbagai format dokumen.
               </p>
 
-              <div className="border-2 border-dashed border-slate-200 hover:border-blue-400 rounded-2xl p-6 text-center bg-slate-50/55 transition">
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const file = e.dataTransfer.files?.[0];
+                  if (file) {
+                    setArkasFileObj(file);
+                    setArkasFileName(file.name);
+                  }
+                }}
+                className="border-2 border-dashed border-slate-200 hover:border-blue-400 rounded-2xl p-6 text-center bg-slate-50/55 transition"
+              >
                 <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center mx-auto mb-3">
                   <FileText className="w-6 h-6" />
                 </div>
                 <p className="text-sm font-semibold text-slate-700 truncate">{arkasFileName}</p>
-                <p className="text-xs text-slate-400 mt-1">Format PDF (.pdf)</p>
+                <p className="text-xs text-slate-400 mt-1">Mendukung PDF, Excel (.xlsx/.xls), Word (.doc/.docx), CSV, TXT, dll</p>
                 
                 <input 
                   type="file" 
                   className="hidden" 
                   id="arkas-upload" 
-                  accept=".pdf" 
                   onChange={handleArkasUpload}
                 />
                 <label 
                   htmlFor="arkas-upload"
                   className="mt-4 inline-block bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2 rounded-xl cursor-pointer transition shadow-sm"
                 >
-                  Pilih File ARKAS (PDF)
+                  Pilih File ARKAS
                 </label>
               </div>
             </div>
@@ -137,24 +147,34 @@ export const DapodikUpload: React.FC<DapodikUploadProps> = ({
             <div>
               <h3 className="font-bold text-slate-900 text-base mb-2 flex items-center space-x-2">
                 <BookOpen className="w-5 h-5 text-emerald-600" />
-                <span>2. Upload Dokumen Rapor Pendidikan (.xlsx / .pdf)</span>
+                <span>2. Upload Dokumen Rapor Pendidikan (PDF / Excel / Word / dll)</span>
               </h3>
               <p className="text-xs text-slate-500 mb-6">
                 Upload hasil unduhan Rapor Pendidikan sekolah untuk penjenjangan prioritas mutu.
               </p>
 
-              <div className="border-2 border-dashed border-slate-200 hover:border-emerald-400 rounded-2xl p-6 text-center bg-slate-50/55 transition">
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const file = e.dataTransfer.files?.[0];
+                  if (file) {
+                    setRaportFileObj(file);
+                    setRaportFileName(file.name);
+                  }
+                }}
+                className="border-2 border-dashed border-slate-200 hover:border-emerald-400 rounded-2xl p-6 text-center bg-slate-50/55 transition"
+              >
                 <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-3">
                   <FileSpreadsheet className="w-6 h-6" />
                 </div>
                 <p className="text-sm font-semibold text-slate-700 truncate">{raportFileName}</p>
-                <p className="text-xs text-slate-400 mt-1">Format Excel / PDF (.xlsx, .pdf)</p>
+                <p className="text-xs text-slate-400 mt-1">Mendukung PDF, Excel (.xlsx/.xls), Word (.doc/.docx), CSV, TXT, dll</p>
                 
                 <input 
                   type="file" 
                   className="hidden" 
                   id="raport-upload" 
-                  accept=".xlsx,.xls,.pdf" 
                   onChange={handleRaportUpload}
                 />
                 <label 
@@ -239,13 +259,22 @@ export const DapodikUpload: React.FC<DapodikUploadProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Kepala Sekolah</label>
               <input 
                 type="text"
                 value={formData.kepalaSekolah}
                 onChange={(e) => setFormData({ ...formData, kepalaSekolah: e.target.value })}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">NIP Kepala Sekolah</label>
+              <input 
+                type="text"
+                value={formData.nipKepalaSekolah}
+                onChange={(e) => setFormData({ ...formData, nipKepalaSekolah: e.target.value })}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-800"
               />
             </div>
