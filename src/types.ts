@@ -10,10 +10,14 @@ export interface SchoolProfile {
   kepalaSekolah: string;
   nipKepalaSekolah: string;
   bendahara: string;
+  nipBendahara: string;
+  komiteSekolah: string;
+  tanggalLaporan?: string;
   jumlahSiswa: number;
   jumlahRombel: number;
   jumlahGuru: number;
-  paguBosp: number; // e.g. 450000000
+  satuanBospPerSiswa?: number; // e.g. 1200000 for SMP BOS Reguler
+  paguBosp: number; // jumlahSiswa * satuanBospPerSiswa
   raporPendidikan: {
     literasi: number; // score 1-100
     numerasi: number;
@@ -27,6 +31,7 @@ export type ProgramClassification = 'Prioritas' | 'Unggulan' | 'Pilihan';
 
 export interface RKASItem {
   id: string;
+  kodeProgramArkas?: string; // e.g. "05.08.01"
   kodeRekening: string; // e.g. "5.1.02.01.01.0024"
   namaKegiatan: string;
   standarSNP: 
@@ -44,6 +49,7 @@ export interface RKASItem {
   hargaSatuan: number;
   totalAnggaran: number; // volume * hargaSatuan
   triwulan: 1 | 2 | 3 | 4;
+  jadwalBulan?: string; // e.g. "Januari - Desember"
   
   // Rating & Classification fields
   urgencyScore: number; // 1 - 100

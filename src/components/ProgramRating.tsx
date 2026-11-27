@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { RKASItem, ProgramClassification } from '../types';
-import { Star, Award, Sliders, CheckCircle, AlertCircle, Plus, Edit3, Trash2, Filter } from 'lucide-react';
+import { Star, Plus, Edit3, Trash2 } from 'lucide-react';
+import { getScheduleForClassification } from '../utils/rkasAllocator';
 
 interface ProgramRatingProps {
   rkasItems: RKASItem[];
@@ -17,7 +18,7 @@ export const ProgramRating: React.FC<ProgramRatingProps> = ({
 
   // Handle rating change & auto-classification
   const handleUpdateScore = (id: string, urgency: number, impact: number, alignment: number) => {
-    setRkasItems(prev => prev.map(item => {
+    setRkasItems(prev => prev.map((item, idx) => {
       if (item.id === id) {
         const totalRating = Number(((urgency * 0.4) + (impact * 0.4) + (alignment * 0.2)).toFixed(1));
         
@@ -31,13 +32,20 @@ export const ProgramRating: React.FC<ProgramRatingProps> = ({
           classification = 'Pilihan';
         }
 
+        const schedule =
+          classification !== item.classification
+            ? getScheduleForClassification(classification, item.namaKegiatan, idx)
+            : { triwulan: item.triwulan, jadwalBulan: item.jadwalBulan };
+
         return {
           ...item,
           urgencyScore: urgency,
           impactScore: impact,
           raporAlignmentScore: alignment,
           totalRating,
-          classification
+          classification,
+          triwulan: schedule.triwulan,
+          jadwalBulan: schedule.jadwalBulan,
         };
       }
       return item;
@@ -179,10 +187,14 @@ export const ProgramRating: React.FC<ProgramRatingProps> = ({
                   {item.uraianBelanja}
                 </p>
 
-                <div className="grid grid-cols-2 gap-3 mb-4 p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs">
+                <div className="grid grid-cols-3 gap-3 mb-4 p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs">
                   <div>
                     <span className="text-slate-400 block">Standar SNP</span>
                     <span className="font-semibold text-slate-700">{item.standarSNP}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Jadwal</span>
+                    <span className="font-semibold text-slate-700">{item.jadwalBulan || `TW ${item.triwulan}`}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 block">Total Anggaran</span>

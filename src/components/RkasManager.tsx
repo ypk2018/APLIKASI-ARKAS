@@ -11,7 +11,11 @@ import {
   Star,
   Building2,
   Upload,
+  RefreshCw,
+  Download,
+  Calendar,
 } from 'lucide-react';
+import { allocateRkasToPagu, inferKodeProgramArkas } from '../utils/rkasAllocator';
 
 interface RkasManagerProps {
   rkasItems: RKASItem[];
@@ -38,12 +42,19 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
 
   const totalAnggaran = rkasItems.reduce((acc, i) => acc + i.totalAnggaran, 0);
   const sisaPagu = profile.paguBosp - totalAnggaran;
+  const satuanPerSiswa = profile.satuanBospPerSiswa || 1200000;
 
   const arkasItems = rkasItems.filter(i => i.sumberData === 'RAPBS/ARKAS' || !i.sumberData);
   const raportItems = rkasItems.filter(i => i.sumberData === 'Rapor Pendidikan');
   const prioritasItems = rkasItems.filter(i => i.classification === 'Prioritas');
   const unggulanItems = rkasItems.filter(i => i.classification === 'Unggulan');
   const pilihanItems = rkasItems.filter(i => i.classification === 'Pilihan');
+
+  const prioritasTotal = prioritasItems.reduce((a, b) => a + b.totalAnggaran, 0);
+  const unggulanTotal = unggulanItems.reduce((a, b) => a + b.totalAnggaran, 0);
+  const pilihanTotal = pilihanItems.reduce((a, b) => a + b.totalAnggaran, 0);
+
+  const pct = (val: number) => (profile.paguBosp > 0 ? Math.round((val / profile.paguBosp) * 100) : 0);
 
   const standardsList = [
     'Standar Isi',
@@ -62,6 +73,7 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
       item.namaKegiatan.toLowerCase().includes(q) ||
       item.uraianBelanja.toLowerCase().includes(q) ||
       item.kodeRekening.includes(searchQuery) ||
+      (item.kodeProgramArkas || '').includes(searchQuery) ||
       (item.indikatorRapor || '').toLowerCase().includes(q);
     const matchesStandard = selectedStandard === 'All' || item.standarSNP === selectedStandard;
     const matchesTriwulan = selectedTriwulan === 'All' || item.triwulan.toString() === selectedTriwulan;
@@ -70,9 +82,61 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
     return matchesSearch && matchesStandard && matchesTriwulan && matchesSource && matchesClass;
   });
 
+  const handleAutoAllocateToPagu = () => {
+    setRkasItems(prev => allocateRkasToPagu(prev, profile.paguBosp));
+  };
+
+  const handleExportCsvArkas = () => {
+    const headers = [
+      'Kode Program ARKAS',
+      'Kode Rekening',
+      'Standar SNP',
+      'Nama Kegiatan',
+      'Uraian Belanja',
+      'Klasifikasi Program',
+      'Sumber Data',
+      'Jadwal Pelaksanaan',
+      'Triwulan',
+      'Volume',
+      'Satuan',
+      'Tarif Harga (Rp)',
+      'Total Anggaran (Rp)',
+    ];
+    const rows = rkasItems.map(item => [
+      item.kodeProgramArkas || inferKodeProgramArkas(item.standarSNP, item.namaKegiatan),
+      item.kodeRekening,
+      item.standarSNP,
+      item.namaKegiatan,
+      item.uraianBelanja,
+      item.classification,
+      item.sumberData || 'RAPBS/ARKAS',
+      item.jadwalBulan || `Triwulan ${item.triwulan}`,
+      `TW ${item.triwulan}`,
+      String(item.volume),
+      item.satuan,
+      String(item.hargaSatuan),
+      String(item.totalAnggaran),
+    ]);
+
+    const csvContent =
+      '\uFEFF' +
+      [headers, ...rows]
+        .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+        .join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `RKAS_Siap_Input_ARKAS_${profile.namaSekolah.replace(/\s+/g, '_')}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleOpenNewModal = () => {
     setEditingItem({
       id: `rkas-${Date.now()}`,
+      kodeProgramArkas: '02.03.01',
       kodeRekening: '5.1.02.02.01.0001',
       namaKegiatan: '',
       standarSNP: 'Standar Proses',
@@ -82,6 +146,7 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
       hargaSatuan: 2500000,
       totalAnggaran: 2500000,
       triwulan: 1,
+      jadwalBulan: 'Januari - Maret (TW I)',
       urgencyScore: 80,
       impactScore: 80,
       raporAlignmentScore: 80,
@@ -109,6 +174,8 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
 
     const updated: RKASItem = {
       ...editingItem,
+      kodeProgramArkas:
+        editingItem.kodeProgramArkas || inferKodeProgramArkas(editingItem.standarSNP, editingItem.namaKegiatan),
       totalAnggaran: editingItem.volume * editingItem.hargaSatuan,
       totalRating,
       classification,
@@ -127,32 +194,47 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
     <div className="space-y-6 pb-12">
       
       {/* Header & Financial Status */}
-      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center space-x-2">
             <FileSpreadsheet className="w-6 h-6 text-emerald-600" />
-            <span>Penyusunan Rencana Kegiatan & Anggaran Sekolah (RKAS)</span>
+            <span>Penyusunan RKAS Siap ARKAS Kemendikdasmen (Tingkat SMP)</span>
           </h2>
           <p className="text-sm text-slate-500 mt-1">
-            Seluruh data yang diupload dari Input Data (RAPBS/ARKAS & Rapor Pendidikan) terintegrasi di sini dan sinkron dengan Perankingan Program serta Pelaporan & SPJ.
+            Pagu BOS Reguler ({profile.jumlahSiswa} siswa × Rp {satuanPerSiswa.toLocaleString('id-ID')} = <strong className="text-emerald-700">Rp {profile.paguBosp.toLocaleString('id-ID')}</strong>) teralokasi otomatis berdasarkan kepentingan Prioritas, Unggulan, dan Pilihan beserta jadwal pelaksanaannya.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="text-right">
             <span className="text-xs text-slate-400 block">Total Anggaran RKAS</span>
             <span className="text-base font-bold text-slate-900">
               Rp {totalAnggaran.toLocaleString('id-ID')}
             </span>
           </div>
-          <div className="text-right border-l border-slate-200 pl-4">
+          <div className="text-right border-l border-slate-200 pl-3">
             <span className="text-xs text-slate-400 block">Sisa Pagu BOSP</span>
             <span className={`text-base font-bold ${sisaPagu < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
               Rp {sisaPagu.toLocaleString('id-ID')}
             </span>
           </div>
           <button
+            onClick={handleAutoAllocateToPagu}
+            className="bg-slate-900 hover:bg-slate-800 text-white font-medium px-3.5 py-2.5 rounded-xl text-xs transition flex items-center space-x-1.5"
+            title="Hitung ulang porsi anggaran & jadwal seluruh kegiatan agar sesuai Pagu BOSP"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Sesuaikan ke Pagu</span>
+          </button>
+          <button
+            onClick={handleExportCsvArkas}
+            className="bg-blue-600 hover:bg-blue-500 text-white font-medium px-3.5 py-2.5 rounded-xl text-xs transition flex items-center space-x-1.5"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export CSV ARKAS</span>
+          </button>
+          <button
             onClick={handleOpenNewModal}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium px-4 py-2.5 rounded-xl text-xs transition shadow-md shadow-emerald-600/30 flex items-center space-x-1.5"
+            className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium px-3.5 py-2.5 rounded-xl text-xs transition shadow-md shadow-emerald-600/30 flex items-center space-x-1.5"
           >
             <Plus className="w-4 h-4" />
             <span>Tambah Kegiatan</span>
@@ -168,28 +250,28 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center space-x-1.5">
               <Building2 className="w-4 h-4 text-emerald-600" />
-              <span>Sumber Dokumen Input Data</span>
+              <span>Profil & Dokumen Input Data</span>
             </h3>
             <button
               onClick={() => setActiveTab('dapodik')}
               className="text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 flex items-center space-x-1"
             >
               <Upload className="w-3 h-3" />
-              <span>Upload Ulang</span>
+              <span>Ubah / Upload</span>
             </button>
           </div>
           <div className="text-xs space-y-1.5 bg-slate-50 p-3 rounded-xl border border-slate-100">
             <div className="flex justify-between">
-              <span className="text-slate-500">Sekolah:</span>
-              <span className="font-bold text-slate-800">{profile.namaSekolah}</span>
+              <span className="text-slate-500">Sekolah (NPSN):</span>
+              <span className="font-bold text-slate-800">{profile.namaSekolah} ({profile.npsn})</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Kepala Sekolah:</span>
               <span className="font-semibold text-slate-800">{profile.kepalaSekolah}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500">NIP:</span>
-              <span className="font-mono text-slate-700">{profile.nipKepalaSekolah}</span>
+              <span className="text-slate-500">NIP / Siswa BOS:</span>
+              <span className="font-mono text-slate-700">{profile.nipKepalaSekolah} • {profile.jumlahSiswa} siswa</span>
             </div>
           </div>
           <div className="space-y-1.5 text-xs">
@@ -214,7 +296,7 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
           <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center space-x-1.5">
             <BookOpen className="w-4 h-4 text-indigo-600" />
-            <span>Data Rapor Pendidikan Terimport</span>
+            <span>Indikator Rapor Pendidikan</span>
           </h3>
           <div className="grid grid-cols-2 gap-2.5 text-xs">
             <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
@@ -235,42 +317,55 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
             </div>
           </div>
           <p className="text-[11px] text-slate-500">
-            Skor indikator ini menjadi dasar penentuan program intervensi mutu di RKAS & Perankingan.
+            Rekomendasi PBD Rapor Pendidikan otomatis dipetakan ke kode program ARKAS Kemendikdasmen.
           </p>
         </div>
 
-        {/* Classification Summary Card */}
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
+        {/* Classification Budget & Schedule Summary Card */}
+        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-2.5">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center space-x-1.5">
               <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-              <span>Status Perankingan di RKAS</span>
+              <span>Anggaran &amp; Jadwal per Kepentingan</span>
             </h3>
             <button
               onClick={() => setActiveTab('rating')}
               className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700"
             >
-              Atur Rating →
+              Atur Ranking →
             </button>
           </div>
-          <div className="space-y-2 text-xs">
-            <div className="flex justify-between items-center bg-rose-50 border border-rose-100 px-3 py-2 rounded-xl">
-              <span className="font-semibold text-rose-800">Prioritas ({prioritasItems.length})</span>
-              <span className="font-bold text-rose-700">
-                Rp {prioritasItems.reduce((a, b) => a + b.totalAnggaran, 0).toLocaleString('id-ID')}
-              </span>
+
+          <div className="bg-rose-50 border border-rose-100 px-3 py-2 rounded-xl text-xs">
+            <div className="flex justify-between items-center">
+              <span className="font-bold text-rose-800">Prioritas ({prioritasItems.length} • {pct(prioritasTotal)}%)</span>
+              <span className="font-extrabold text-rose-700">Rp {prioritasTotal.toLocaleString('id-ID')}</span>
             </div>
-            <div className="flex justify-between items-center bg-indigo-50 border border-indigo-100 px-3 py-2 rounded-xl">
-              <span className="font-semibold text-indigo-800">Unggulan ({unggulanItems.length})</span>
-              <span className="font-bold text-indigo-700">
-                Rp {unggulanItems.reduce((a, b) => a + b.totalAnggaran, 0).toLocaleString('id-ID')}
-              </span>
+            <div className="text-[11px] text-rose-700 flex items-center space-x-1 mt-0.5">
+              <Calendar className="w-3 h-3" />
+              <span>Jadwal: TW I–IV (Januari - Desember / Rutin &amp; Mendesak)</span>
             </div>
-            <div className="flex justify-between items-center bg-emerald-50 border border-emerald-100 px-3 py-2 rounded-xl">
-              <span className="font-semibold text-emerald-800">Pilihan ({pilihanItems.length})</span>
-              <span className="font-bold text-emerald-700">
-                Rp {pilihanItems.reduce((a, b) => a + b.totalAnggaran, 0).toLocaleString('id-ID')}
-              </span>
+          </div>
+
+          <div className="bg-indigo-50 border border-indigo-100 px-3 py-2 rounded-xl text-xs">
+            <div className="flex justify-between items-center">
+              <span className="font-bold text-indigo-800">Unggulan ({unggulanItems.length} • {pct(unggulanTotal)}%)</span>
+              <span className="font-extrabold text-indigo-700">Rp {unggulanTotal.toLocaleString('id-ID')}</span>
+            </div>
+            <div className="text-[11px] text-indigo-700 flex items-center space-x-1 mt-0.5">
+              <Calendar className="w-3 h-3" />
+              <span>Jadwal: TW II–III (April - September / Peningkatan Mutu)</span>
+            </div>
+          </div>
+
+          <div className="bg-emerald-50 border border-emerald-100 px-3 py-2 rounded-xl text-xs">
+            <div className="flex justify-between items-center">
+              <span className="font-bold text-emerald-800">Pilihan ({pilihanItems.length} • {pct(pilihanTotal)}%)</span>
+              <span className="font-extrabold text-emerald-700">Rp {pilihanTotal.toLocaleString('id-ID')}</span>
+            </div>
+            <div className="text-[11px] text-emerald-700 flex items-center space-x-1 mt-0.5">
+              <Calendar className="w-3 h-3" />
+              <span>Jadwal: TW III–IV (Juli - Desember / Ekskul &amp; P5)</span>
             </div>
           </div>
         </div>
@@ -283,7 +378,7 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
           <Search className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
           <input 
             type="text"
-            placeholder="Cari kegiatan, kode rekening, atau indikator..."
+            placeholder="Cari kegiatan, kode program, rekening..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
@@ -307,7 +402,7 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
             onChange={(e) => setSelectedClassification(e.target.value)}
             className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 font-medium"
           >
-            <option value="All">Semua Klasifikasi</option>
+            <option value="All">Semua Kepentingan</option>
             <option value="Prioritas">Prioritas</option>
             <option value="Unggulan">Unggulan</option>
             <option value="Pilihan">Pilihan</option>
@@ -344,14 +439,14 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                <th className="py-3.5 px-4">Kode & Kegiatan</th>
-                <th className="py-3.5 px-4">Sumber & Indikator</th>
-                <th className="py-3.5 px-4">Standar SNP</th>
-                <th className="py-3.5 px-4">Klasifikasi & Rating</th>
-                <th className="py-3.5 px-4">Volume & Satuan</th>
-                <th className="py-3.5 px-4 text-right">Harga Satuan</th>
+                <th className="py-3.5 px-4">Kode Program &amp; Rekening</th>
+                <th className="py-3.5 px-4">Kegiatan &amp; Uraian Belanja</th>
+                <th className="py-3.5 px-4">Sumber &amp; Indikator</th>
+                <th className="py-3.5 px-4">Kepentingan &amp; Skor</th>
+                <th className="py-3.5 px-4">Jadwal Pelaksanaan</th>
+                <th className="py-3.5 px-4">Volume &amp; Satuan</th>
+                <th className="py-3.5 px-4 text-right">Tarif Harga</th>
                 <th className="py-3.5 px-4 text-right">Total Anggaran</th>
-                <th className="py-3.5 px-4 text-center">TW</th>
                 <th className="py-3.5 px-4 text-center">Aksi</th>
               </tr>
             </thead>
@@ -377,12 +472,20 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
                       ? 'bg-slate-100 text-slate-700 border-slate-200'
                       : 'bg-blue-50 text-blue-700 border-blue-200';
 
+                  const kodeProgram = item.kodeProgramArkas || inferKodeProgramArkas(item.standarSNP, item.namaKegiatan);
+
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/80 transition">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="font-mono text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded block w-fit">
+                          Prog: {kodeProgram}
+                        </span>
+                        <span className="font-mono text-[11px] text-slate-500 block mt-1">{item.kodeRekening}</span>
+                      </td>
                       <td className="py-3.5 px-4 max-w-xs">
-                        <span className="font-mono text-[11px] text-slate-400 block">{item.kodeRekening}</span>
-                        <span className="font-bold text-slate-900 block mt-0.5">{item.namaKegiatan}</span>
+                        <span className="font-bold text-slate-900 block">{item.namaKegiatan}</span>
                         <span className="text-[11px] text-slate-500 line-clamp-1">{item.uraianBelanja}</span>
+                        <span className="text-[10px] text-slate-400 block mt-0.5">{item.standarSNP}</span>
                       </td>
                       <td className="py-3.5 px-4">
                         <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold border ${sourceColor}`}>
@@ -392,15 +495,18 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
                           <span className="block text-[11px] text-slate-500 mt-1">{item.indikatorRapor}</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 font-medium text-slate-700">
-                        {item.standarSNP}
-                      </td>
                       <td className="py-3.5 px-4">
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold inline-block ${badgeColor}`}>
                           {item.classification}
                         </span>
                         <span className="block text-[11px] text-slate-500 mt-1 font-semibold">
                           Skor: {item.totalRating}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className="font-semibold text-slate-800 block">TW {item.triwulan}</span>
+                        <span className="text-[11px] text-slate-500 block">
+                          {item.jadwalBulan || `Triwulan ${item.triwulan}`}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-slate-600 whitespace-nowrap">
@@ -411,9 +517,6 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
                       </td>
                       <td className="py-3.5 px-4 text-right font-bold text-slate-900 whitespace-nowrap">
                         Rp {item.totalAnggaran.toLocaleString('id-ID')}
-                      </td>
-                      <td className="py-3.5 px-4 text-center font-semibold text-slate-700">
-                        TW {item.triwulan}
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         <div className="flex items-center justify-center space-x-1">
@@ -462,7 +565,26 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Kode Program ARKAS</label>
+                  <input 
+                    type="text"
+                    value={editingItem.kodeProgramArkas || ''}
+                    placeholder="06.07.01"
+                    onChange={(e) => setEditingItem({ ...editingItem, kodeProgramArkas: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Kode Rekening</label>
+                  <input 
+                    type="text"
+                    value={editingItem.kodeRekening}
+                    onChange={(e) => setEditingItem({ ...editingItem, kodeRekening: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800"
+                  />
+                </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Standar SNP</label>
                   <select
@@ -475,18 +597,9 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Kode Rekening</label>
-                  <input 
-                    type="text"
-                    value={editingItem.kodeRekening}
-                    onChange={(e) => setEditingItem({ ...editingItem, kodeRekening: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-800"
-                  />
-                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Sumber Data</label>
                   <select
@@ -496,7 +609,7 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
                   >
                     <option value="RAPBS/ARKAS">RAPBS/ARKAS</option>
                     <option value="Rapor Pendidikan">Rapor Pendidikan</option>
-                    <option value="ARKAS & Rapor">ARKAS & Rapor</option>
+                    <option value="ARKAS & Rapor">ARKAS &amp; Rapor</option>
                     <option value="Manual">Manual</option>
                   </select>
                 </div>
@@ -512,6 +625,16 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
                     <option value={3}>Triwulan III</option>
                     <option value={4}>Triwulan IV</option>
                   </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Jadwal Bulan</label>
+                  <input 
+                    type="text"
+                    value={editingItem.jadwalBulan || ''}
+                    placeholder="Jan - Des"
+                    onChange={(e) => setEditingItem({ ...editingItem, jadwalBulan: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800"
+                  />
                 </div>
               </div>
 

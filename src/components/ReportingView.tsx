@@ -25,11 +25,11 @@ export const ReportingView: React.FC<ReportingViewProps> = ({
     <div className="space-y-6 pb-12">
       
       {/* Header */}
-      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 print:hidden">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center space-x-2">
             <FileText className="w-6 h-6 text-emerald-600" />
-            <span>Pelaporan Keuangan & Pertanggungjawaban (SPJ)</span>
+            <span>Pelaporan Keuangan &amp; Pertanggungjawaban (SPJ)</span>
           </h2>
           <p className="text-sm text-slate-500 mt-1">
             Cetak dan unduh laporan resmi Format K7, K8, Berita Acara Serah Terima (BAST), dan SPJ BOSP.
@@ -47,7 +47,7 @@ export const ReportingView: React.FC<ReportingViewProps> = ({
       </div>
 
       {/* Report Tabs */}
-      <div className="flex flex-wrap gap-2 bg-white p-2 rounded-2xl shadow-sm border border-slate-100">
+      <div className="flex flex-wrap gap-2 bg-white p-2 rounded-2xl shadow-sm border border-slate-100 print:hidden">
         {[
           { id: 'k7', label: 'Format K7 (Buku Kas Umum)' },
           { id: 'k8', label: 'Format K8 (Buku Pembantu Bank)' },
@@ -69,7 +69,7 @@ export const ReportingView: React.FC<ReportingViewProps> = ({
       </div>
 
       {/* Printable Report Preview Container */}
-      <div className="bg-white rounded-3xl p-8 shadow-sm border border-slate-100 max-w-4xl mx-auto text-slate-800 space-y-6">
+      <div className="bg-white rounded-3xl p-8 shadow-sm border border-slate-100 max-w-4xl mx-auto text-slate-800 space-y-6 print:shadow-none print:border-0 print:rounded-none print:p-0">
         
         {/* Document Header */}
         <div className="text-center border-b border-slate-200 pb-6">
@@ -187,20 +187,32 @@ export const ReportingView: React.FC<ReportingViewProps> = ({
           </div>
         )}
 
-        {/* Signatures */}
-        <div className="grid grid-cols-2 pt-12 text-center text-xs">
-          <div>
-            <p>Mengetahui,</p>
-            <p className="font-bold">Bendahara Sekolah</p>
-            <div className="h-16"></div>
-            <p className="font-bold underline">{profile.bendahara}</p>
+        {/* Signatures: Kepala Sekolah (Mengetahui) left, Bendahara (with date) right, Komite Sekolah center below */}
+        <div className="pt-10 space-y-8 text-xs">
+          <div className="grid grid-cols-2 text-center gap-6">
+            <div>
+              <p>Mengetahui,</p>
+              <p className="font-bold">Kepala Sekolah</p>
+              <div className="h-16"></div>
+              <p className="font-bold underline">{profile.kepalaSekolah}</p>
+              <p className="text-[11px] text-slate-500">NIP. {profile.nipKepalaSekolah}</p>
+            </div>
+            <div>
+              <p>{profile.kecamatan || profile.kabupaten}, {profile.tanggalLaporan || '26 November 2026'}</p>
+              <p className="font-bold">Bendahara Sekolah</p>
+              <div className="h-16"></div>
+              <p className="font-bold underline">{profile.bendahara}</p>
+              {profile.nipBendahara && (
+                <p className="text-[11px] text-slate-500">NIP. {profile.nipBendahara}</p>
+              )}
+            </div>
           </div>
-          <div>
-            <p>{profile.kabupaten}, 2026</p>
-            <p className="font-bold">Kepala Sekolah</p>
+
+          <div className="text-center">
+            <p>Menyetujui,</p>
+            <p className="font-bold">Ketua Komite Sekolah</p>
             <div className="h-16"></div>
-            <p className="font-bold underline">{profile.kepalaSekolah}</p>
-            <p className="text-[11px] text-slate-500">NIP. {profile.nipKepalaSekolah}</p>
+            <p className="font-bold underline">{profile.komiteSekolah || 'Ketua Komite Sekolah'}</p>
           </div>
         </div>
 

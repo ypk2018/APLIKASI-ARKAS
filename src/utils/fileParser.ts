@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { SchoolProfile, RKASItem, ProgramClassification, ImportMetadata } from '../types';
+import { allocateRkasToPagu } from './rkasAllocator';
 
 type StandarSNP = RKASItem['standarSNP'];
 
@@ -193,6 +194,18 @@ function extractProfileFromText(text: string, base: SchoolProfile): Partial<Scho
 
   const nipMatch = text.match(/NIP\.?\s*[:\-|]?\s*(\d{15,18})/i);
   if (nipMatch) patch.nipKepalaSekolah = nipMatch[1];
+
+  const bendaharaMatch = text.match(/Bendahara(?:\s+Sekolah|\s+BOSP)?\s*[:\-|]?\s*([A-Za-z .,'-]{4,70})/i);
+  if (bendaharaMatch) {
+    const val = bendaharaMatch[1].split(/\n|\|/)[0].trim();
+    if (val.length >= 4 && !/nip/i.test(val)) patch.bendahara = val;
+  }
+
+  const komiteMatch = text.match(/(?:Ketua\s+)?Komite(?:\s+Sekolah)?\s*[:\-|]?\s*([A-Za-z .,'-]{4,70})/i);
+  if (komiteMatch) {
+    const val = komiteMatch[1].split(/\n|\|/)[0].trim();
+    if (val.length >= 4 && !/nip/i.test(val)) patch.komiteSekolah = val;
+  }
 
   const siswaMatch = text.match(/Jumlah Siswa\s*[:\-|]?\s*(\d{2,4})/i);
   if (siswaMatch) patch.jumlahSiswa = Number(siswaMatch[1]);
@@ -520,6 +533,10 @@ export async function parseUploadedDocuments(
     namaSekolah: currentProfile.namaSekolah || 'SMP NEGERI 7 SENTANI',
     kepalaSekolah: currentProfile.kepalaSekolah || 'Maikel Paul Wally, S.Pd.',
     nipKepalaSekolah: currentProfile.nipKepalaSekolah || '197812232003121006',
+    bendahara: currentProfile.bendahara || 'Yuliana Suebu, S.Ak.',
+    nipBendahara: currentProfile.nipBendahara || '198504152010012014',
+    komiteSekolah: currentProfile.komiteSekolah || 'Yohanis Ondikeleuw, S.H.',
+    tanggalLaporan: currentProfile.tanggalLaporan || '26 November 2026',
   };
 
   let extractedArkasItems: RKASItem[] = [];
@@ -546,6 +563,13 @@ export async function parseUploadedDocuments(
     extractedRaportItems = extractRaportRows(rows, updatedProfile, raportFile.name);
   }
 
+  // Ensure satuanBospPerSiswa and paguBosp stay consistent for SMP BOS Reguler
+  const satuanPerSiswa = updatedProfile.satuanBospPerSiswa || 1200000;
+  updatedProfile.satuanBospPerSiswa = satuanPerSiswa;
+  if (!updatedProfile.paguBosp || updatedProfile.paguBosp <= 0) {
+    updatedProfile.paguBosp = updatedProfile.jumlahSiswa * satuanPerSiswa;
+  }
+
   // Ensure both RAPBS/ARKAS and Rapor Pendidikan items are populated into Penyusunan RKAS, Perankingan, and Pelaporan
   if (extractedArkasItems.length === 0) {
     extractedArkasItems = buildDefaultArkasItems(finalArkasName);
@@ -561,6 +585,9 @@ export async function parseUploadedDocuments(
     }
   }
 
+  // Auto-allocate budgets & schedules based on Pagu BOSP and Program Classification (Prioritas / Unggulan / Pilihan)
+  const allocatedItems = allocateRkasToPagu(combinedItems, updatedProfile.paguBosp);
+
   const metadata: ImportMetadata = {
     arkasFileName: finalArkasName,
     raportFileName: finalRaportName,
@@ -571,7 +598,7 @@ export async function parseUploadedDocuments(
 
   return {
     profile: updatedProfile,
-    rkasItems: combinedItems,
+    rkasItems: allocatedItems,
     metadata,
   };
 }

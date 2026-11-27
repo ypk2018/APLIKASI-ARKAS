@@ -1,4 +1,7 @@
 import { SchoolProfile, RKASItem, ImportMetadata } from './types';
+import { allocateRkasToPagu } from './utils/rkasAllocator';
+
+export const DEFAULT_BOS_SMP_PER_SISWA = 1200000; // Satuan Biaya BOS Reguler SMP (bisa disesuaikan daerah)
 
 export const initialSchoolProfile: SchoolProfile = {
   npsn: '60300163',
@@ -12,10 +15,14 @@ export const initialSchoolProfile: SchoolProfile = {
   kepalaSekolah: 'Maikel Paul Wally, S.Pd.',
   nipKepalaSekolah: '197812232003121006',
   bendahara: 'Yuliana Suebu, S.Ak.',
+  nipBendahara: '198504152010012014',
+  komiteSekolah: 'Yohanis Ondikeleuw, S.H.',
+  tanggalLaporan: '26 November 2026',
   jumlahSiswa: 283,
   jumlahRombel: 10,
   jumlahGuru: 24,
-  paguBosp: 340000000, // Rp 340.000.000 sesuai dokumen ARKAS PDF
+  satuanBospPerSiswa: DEFAULT_BOS_SMP_PER_SISWA,
+  paguBosp: 283 * DEFAULT_BOS_SMP_PER_SISWA, // Otomatis: Jumlah Siswa x Satuan BOS Reguler SMP
   raporPendidikan: {
     literasi: 74.2,
     numerasi: 68.5,
@@ -33,7 +40,7 @@ export const initialImportMetadata: ImportMetadata = {
   raportItemCount: 3,
 };
 
-export const initialRKASItems: RKASItem[] = [
+const rawInitialRKASItems: RKASItem[] = [
   {
     id: 'rkas-1',
     kodeRekening: '5.1.02.03.03.0036',
@@ -195,3 +202,8 @@ export const initialRKASItems: RKASItem[] = [
     notes: 'Pengembangan minat bakat & karakter peserta didik'
   }
 ];
+
+export const initialRKASItems: RKASItem[] = allocateRkasToPagu(
+  rawInitialRKASItems,
+  initialSchoolProfile.paguBosp
+);
