@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
-import { SchoolProfile, RKASItem } from '../types';
-import { FileText, Printer, Download, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { SchoolProfile, RKASItem, ImportMetadata } from '../types';
+import { FileText, Printer } from 'lucide-react';
 
 interface ReportingViewProps {
   profile: SchoolProfile;
   rkasItems: RKASItem[];
+  importMetadata?: ImportMetadata;
 }
 
 export const ReportingView: React.FC<ReportingViewProps> = ({
   profile,
   rkasItems,
+  importMetadata,
 }) => {
   const [activeReport, setActiveReport] = useState<'k7' | 'k8' | 'spj' | 'bast'>('k7');
 
@@ -80,6 +82,11 @@ export const ReportingView: React.FC<ReportingViewProps> = ({
           </h3>
           <p className="text-sm font-semibold text-emerald-700 mt-1">{profile.namaSekolah}</p>
           <p className="text-xs text-slate-500">NPSN: {profile.npsn} • Tahun Anggaran 2026</p>
+          {importMetadata && (
+            <p className="text-[11px] text-slate-400 mt-1">
+              Sumber Data: {importMetadata.arkasFileName} &amp; {importMetadata.raportFileName}
+            </p>
+          )}
         </div>
 
         {/* Report Content */}
@@ -96,6 +103,7 @@ export const ReportingView: React.FC<ReportingViewProps> = ({
                   <th className="border border-slate-200 p-2.5">No</th>
                   <th className="border border-slate-200 p-2.5">Kode Rekening</th>
                   <th className="border border-slate-200 p-2.5">Uraian Kegiatan</th>
+                  <th className="border border-slate-200 p-2.5">Sumber Data</th>
                   <th className="border border-slate-200 p-2.5">Klasifikasi</th>
                   <th className="border border-slate-200 p-2.5 text-right">Jumlah (Rp)</th>
                 </tr>
@@ -106,6 +114,7 @@ export const ReportingView: React.FC<ReportingViewProps> = ({
                     <td className="border border-slate-200 p-2.5 text-center">{idx + 1}</td>
                     <td className="border border-slate-200 p-2.5 font-mono">{item.kodeRekening}</td>
                     <td className="border border-slate-200 p-2.5">{item.namaKegiatan}</td>
+                    <td className="border border-slate-200 p-2.5 text-slate-600">{item.sumberData || 'RAPBS/ARKAS'}</td>
                     <td className="border border-slate-200 p-2.5 font-medium">{item.classification}</td>
                     <td className="border border-slate-200 p-2.5 text-right font-bold">Rp {item.totalAnggaran.toLocaleString('id-ID')}</td>
                   </tr>

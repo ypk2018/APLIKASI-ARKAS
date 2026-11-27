@@ -51,7 +51,17 @@ export interface RKASItem {
   raporAlignmentScore: number; // 1 - 100
   totalRating: number; // average or weighted
   classification: ProgramClassification;
+  sumberData?: 'RAPBS/ARKAS' | 'Rapor Pendidikan' | 'ARKAS & Rapor' | 'Manual';
+  indikatorRapor?: string;
   notes?: string;
+}
+
+export interface ImportMetadata {
+  arkasFileName: string;
+  raportFileName: string;
+  importedAt?: string;
+  arkasItemCount: number;
+  raportItemCount: number;
 }
 
 export interface DapodikUploadState {

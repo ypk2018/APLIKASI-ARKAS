@@ -4,8 +4,8 @@
  */
 
 import React, { useState } from 'react';
-import { initialSchoolProfile, initialRKASItems } from './mockData';
-import { SchoolProfile, RKASItem } from './types';
+import { initialSchoolProfile, initialRKASItems, initialImportMetadata } from './mockData';
+import { SchoolProfile, RKASItem, ImportMetadata } from './types';
 import { Navbar } from './components/Navbar';
 import { Dashboard } from './components/Dashboard';
 import { DapodikUpload } from './components/DapodikUpload';
@@ -18,6 +18,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [profile, setProfile] = useState<SchoolProfile>(initialSchoolProfile);
   const [rkasItems, setRkasItems] = useState<RKASItem[]>(initialRKASItems);
+  const [importMetadata, setImportMetadata] = useState<ImportMetadata>(initialImportMetadata);
   const [isSynced, setIsSynced] = useState<boolean>(true);
 
   return (
@@ -48,8 +49,11 @@ export default function App() {
             profile={profile}
             setProfile={setProfile}
             setRkasItems={setRkasItems}
+            importMetadata={importMetadata}
+            setImportMetadata={setImportMetadata}
             isSynced={isSynced}
             setIsSynced={setIsSynced}
+            setActiveTab={setActiveTab}
           />
         )}
 
@@ -65,6 +69,8 @@ export default function App() {
             rkasItems={rkasItems}
             setRkasItems={setRkasItems}
             profile={profile}
+            importMetadata={importMetadata}
+            setActiveTab={setActiveTab}
           />
         )}
 
@@ -72,6 +78,7 @@ export default function App() {
           <ReportingView 
             profile={profile}
             rkasItems={rkasItems}
+            importMetadata={importMetadata}
           />
         )}
 
@@ -85,7 +92,7 @@ export default function App() {
 
       {/* Footer */}
       <footer className="bg-slate-950 border-t border-slate-800 text-slate-500 py-6 text-center text-xs">
-        <p>ARKAS & Dapodik Pintar • Sistem Perencanaan & Pelaporan Keuangan Sekolah Berbasis AI & Rapor Pendidikan</p>
+        <p>ARKAS & Rapor Pendidikan Pintar • Sistem Perencanaan & Pelaporan Keuangan Sekolah</p>
       </footer>
 
     </div>

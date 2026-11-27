@@ -1,4 +1,4 @@
-import { SchoolProfile, RKASItem } from './types';
+import { SchoolProfile, RKASItem, ImportMetadata } from './types';
 
 export const initialSchoolProfile: SchoolProfile = {
   npsn: '60300163',
@@ -25,6 +25,14 @@ export const initialSchoolProfile: SchoolProfile = {
   }
 };
 
+export const initialImportMetadata: ImportMetadata = {
+  arkasFileName: 'RKAS_Rincian_Kertas_Kerja_SMPN7_Sentani.pdf',
+  raportFileName: 'Rapor_Pendidikan_SMPN7_Sentani.xlsx',
+  importedAt: 'Data Awal Terintegrasi',
+  arkasItemCount: 5,
+  raportItemCount: 3,
+};
+
 export const initialRKASItems: RKASItem[] = [
   {
     id: 'rkas-1',
@@ -42,7 +50,9 @@ export const initialRKASItems: RKASItem[] = [
     raporAlignmentScore: 78,
     totalRating: 81.6,
     classification: 'Prioritas',
-    notes: 'Sesuai Rincian Kertas Kerja Perbulan ARKAS PDF'
+    sumberData: 'RAPBS/ARKAS',
+    indikatorRapor: 'Iklim Keamanan & Lingkungan Sekolah',
+    notes: 'Sesuai Rincian Kertas Kerja Perbulan ARKAS'
   },
   {
     id: 'rkas-2',
@@ -60,12 +70,14 @@ export const initialRKASItems: RKASItem[] = [
     raporAlignmentScore: 74,
     totalRating: 77.8,
     classification: 'Unggulan',
+    sumberData: 'RAPBS/ARKAS',
+    indikatorRapor: 'Tata Kelola Sekolah',
     notes: 'Konsumsi Rapat Kedinasan dan Tamu Sekolah'
   },
   {
     id: 'rkas-3',
     kodeRekening: '5.1.02.02.01.0061',
-    namaKegiatan: 'Pembiayaan Langganan Daya dan Jasa',
+    namaKegiatan: 'Pembiayaan Langganan Daya dan Jasa (Listrik)',
     standarSNP: 'Standar Pengelolaan',
     uraianBelanja: 'Pembayaran Tagihan Listrik Sekolah',
     volume: 2,
@@ -78,14 +90,16 @@ export const initialRKASItems: RKASItem[] = [
     raporAlignmentScore: 90,
     totalRating: 94.6,
     classification: 'Prioritas',
+    sumberData: 'RAPBS/ARKAS',
+    indikatorRapor: 'Layanan Operasional Dasar',
     notes: 'Pembayaran daya listrik rutin'
   },
   {
     id: 'rkas-4',
     kodeRekening: '5.1.02.02.01.0013',
-    namaKegiatan: 'Pengadaan Buku Teks Utama Kurikulum Merdeka',
+    namaKegiatan: 'Pengadaan Buku Teks Utama & Penguatan Literasi Siswa',
     standarSNP: 'Standar Isi',
-    uraianBelanja: 'Pembelian buku paket mata pelajaran siswa SMP Kelas VII dan VIII',
+    uraianBelanja: 'Pembelian buku paket mata pelajaran dan modul literasi siswa SMP Kelas VII dan VIII',
     volume: 250,
     satuan: 'Eksemplar',
     hargaSatuan: 85000,
@@ -96,14 +110,16 @@ export const initialRKASItems: RKASItem[] = [
     raporAlignmentScore: 95,
     totalRating: 95.2,
     classification: 'Prioritas',
-    notes: 'Peningkatan literasi sekolah'
+    sumberData: 'Rapor Pendidikan',
+    indikatorRapor: 'A.1 Kemampuan Literasi (74.2)',
+    notes: 'Rekomendasi PBD Rapor Pendidikan untuk penguatan literasi'
   },
   {
     id: 'rkas-5',
     kodeRekening: '5.1.02.04.01.0003',
-    namaKegiatan: 'Pelatihan Peningkatan Kompetensi Guru dan PMM',
+    namaKegiatan: 'Pelatihan Peningkatan Kompetensi Guru & Numerasi (PMM)',
     standarSNP: 'Standar Pendidik & Tenaga Kependidikan',
-    uraianBelanja: 'Workshop KKG/MGMP dan Platform Merdeka Mengajar guru',
+    uraianBelanja: 'Workshop KKG/MGMP, pembelajaran numerasi, dan Platform Merdeka Mengajar guru',
     volume: 3,
     satuan: 'Kegiatan',
     hargaSatuan: 5000000,
@@ -114,7 +130,9 @@ export const initialRKASItems: RKASItem[] = [
     raporAlignmentScore: 92,
     totalRating: 89.6,
     classification: 'Unggulan',
-    notes: 'Pengembangan profesionalisme pendidik'
+    sumberData: 'Rapor Pendidikan',
+    indikatorRapor: 'A.2 Kemampuan Numerasi (68.5)',
+    notes: 'Intervensi Rapor Pendidikan untuk peningkatan numerasi & kualitas pembelajaran'
   },
   {
     id: 'rkas-6',
@@ -132,6 +150,8 @@ export const initialRKASItems: RKASItem[] = [
     raporAlignmentScore: 89,
     totalRating: 92.6,
     classification: 'Prioritas',
+    sumberData: 'RAPBS/ARKAS',
+    indikatorRapor: 'Dukungan Pembelajaran Digital',
     notes: 'Konektivitas operasional sekolah'
   },
   {
@@ -150,14 +170,16 @@ export const initialRKASItems: RKASItem[] = [
     raporAlignmentScore: 86,
     totalRating: 88.4,
     classification: 'Prioritas',
+    sumberData: 'RAPBS/ARKAS',
+    indikatorRapor: 'Evaluasi Mutu Akademik',
     notes: 'Evaluasi pembelajaran siswa'
   },
   {
     id: 'rkas-8',
     kodeRekening: '5.1.02.02.04.0051',
-    namaKegiatan: 'Pengembangan Ekstrakurikuler Kesenian & Olahraga',
+    namaKegiatan: 'Penguatan Karakter P5, Kesenian & Ekstrakurikuler',
     standarSNP: 'Standar Kompetensi Lulusan',
-    uraianBelanja: 'Pembinaan bakat siswa seni tari tradisional dan sepak bola',
+    uraianBelanja: 'Pembinaan bakat siswa seni tari tradisional, olahraga, dan penguatan karakter P5',
     volume: 1,
     satuan: 'Paket',
     hargaSatuan: 15000000,
@@ -168,6 +190,8 @@ export const initialRKASItems: RKASItem[] = [
     raporAlignmentScore: 79,
     totalRating: 77.2,
     classification: 'Pilihan',
-    notes: 'Pengembangan minat bakat peserta didik'
+    sumberData: 'Rapor Pendidikan',
+    indikatorRapor: 'A.3 Indeks Karakter (83.0)',
+    notes: 'Pengembangan minat bakat & karakter peserta didik'
   }
 ];

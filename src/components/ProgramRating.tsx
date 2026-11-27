@@ -156,9 +156,18 @@ export const ProgramRating: React.FC<ProgramRatingProps> = ({
               <div>
                 <div className="flex items-start justify-between gap-3 mb-3">
                   <div>
-                    <span className="text-[11px] font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
-                      {item.kodeRekening}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
+                        {item.kodeRekening}
+                      </span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                        item.sumberData === 'Rapor Pendidikan'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-blue-50 text-blue-700 border-blue-200'
+                      }`}>
+                        {item.sumberData || 'RAPBS/ARKAS'}
+                      </span>
+                    </div>
                     <h3 className="font-bold text-slate-900 text-base mt-1.5">{item.namaKegiatan}</h3>
                   </div>
                   <span className={`px-3 py-1 rounded-full text-xs font-bold border shrink-0 ${badgeColor}`}>

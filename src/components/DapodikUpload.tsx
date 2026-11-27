@@ -1,22 +1,28 @@
-import React, { useState } from 'react';
-import { SchoolProfile, RKASItem } from '../types';
-import { Upload, CheckCircle2, RefreshCw, FileText, Database, ShieldCheck, Building2, FileSpreadsheet, Sparkles, BookOpen } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { SchoolProfile, RKASItem, ImportMetadata } from '../types';
+import { CheckCircle2, FileText, Database, Building2, FileSpreadsheet, Sparkles, BookOpen, ArrowRight } from 'lucide-react';
 import { parseUploadedDocuments } from '../utils/fileParser';
 
 interface DapodikUploadProps {
   profile: SchoolProfile;
   setProfile: React.Dispatch<React.SetStateAction<SchoolProfile>>;
   setRkasItems: React.Dispatch<React.SetStateAction<RKASItem[]>>;
+  importMetadata: ImportMetadata;
+  setImportMetadata: React.Dispatch<React.SetStateAction<ImportMetadata>>;
   isSynced: boolean;
   setIsSynced: (synced: boolean) => void;
+  setActiveTab: (tab: string) => void;
 }
 
 export const DapodikUpload: React.FC<DapodikUploadProps> = ({
   profile,
   setProfile,
   setRkasItems,
+  importMetadata,
+  setImportMetadata,
   isSynced,
   setIsSynced,
+  setActiveTab,
 }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
@@ -24,10 +30,14 @@ export const DapodikUpload: React.FC<DapodikUploadProps> = ({
   const [arkasFileObj, setArkasFileObj] = useState<File | null>(null);
   const [raportFileObj, setRaportFileObj] = useState<File | null>(null);
   
-  const [arkasFileName, setArkasFileName] = useState<string>('RKAS_Rincian_Kertas_Kerja_SMPN7_Sentani.pdf');
-  const [raportFileName, setRaportFileName] = useState<string>('Rapor_Pendidikan_SMPN7_Sentani.xlsx');
+  const [arkasFileName, setArkasFileName] = useState<string>(importMetadata.arkasFileName);
+  const [raportFileName, setRaportFileName] = useState<string>(importMetadata.raportFileName);
   
   const [formData, setFormData] = useState<SchoolProfile>(profile);
+
+  useEffect(() => {
+    setFormData(profile);
+  }, [profile]);
 
   const handleProcessDocuments = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,21 +45,27 @@ export const DapodikUpload: React.FC<DapodikUploadProps> = ({
     setSuccessMessage('');
 
     try {
-      const { profile: newProfile, rkasItems: newItems } = await parseUploadedDocuments(
+      const { profile: newProfile, rkasItems: newItems, metadata } = await parseUploadedDocuments(
         arkasFileObj,
         raportFileObj,
-        formData
+        formData,
+        arkasFileName,
+        raportFileName
       );
 
       setProfile(newProfile);
       setFormData(newProfile);
       setRkasItems(newItems);
+      setImportMetadata(metadata);
       setIsSynced(true);
       setIsProcessing(false);
-      setSuccessMessage(`Berhasil mengimport Dokumen ARKAS ("${arkasFileName}") dan Dokumen Rapor Pendidikan ("${raportFileName}"). Semua data profil sekolah, pagu BOSP, indikator Rapor Pendidikan, dan perankingan program telah berubah otomatis!`);
-    } catch (err: any) {
+      setSuccessMessage(
+        `Berhasil memproses RAPBS/ARKAS ("${metadata.arkasFileName}", ${metadata.arkasItemCount} item) dan Rapor Pendidikan ("${metadata.raportFileName}", ${metadata.raportItemCount} item). Total ${newItems.length} data program otomatis masuk ke Penyusunan RKAS, Perankingan Program, dan Pelaporan & SPJ!`
+      );
+    } catch (err: unknown) {
       setIsProcessing(false);
-      alert('Terjadi kesalahan saat memproses dokumen: ' + (err.message || 'Error'));
+      const message = err instanceof Error ? err.message : 'Terjadi kesalahan sistem';
+      alert('Terjadi kesalahan saat memproses dokumen: ' + message);
     }
   };
 
@@ -77,18 +93,46 @@ export const DapodikUpload: React.FC<DapodikUploadProps> = ({
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center space-x-2">
             <Database className="w-6 h-6 text-emerald-600" />
-            <span>Input & Import Data: Dokumen ARKAS & Rapor Pendidikan</span>
+            <span>Input & Import Data: Dokumen RAPBS/ARKAS & Rapor Pendidikan</span>
           </h2>
           <p className="text-sm text-slate-500 mt-1">
-            Upload dokumen ARKAS dan Rapor Pendidikan dalam format PDF, Excel, Word, atau format dokumen lainnya untuk memperbarui seluruh data profil, anggaran, dan indikator mutu sekolah secara otomatis.
+            Upload dokumen RAPBS/ARKAS dan Rapor Pendidikan dalam format PDF, Excel, Word, atau format lainnya. Semua data hasil upload akan langsung tersedia di Penyusunan RKAS, Perankingan Program, dan Pelaporan & SPJ.
           </p>
         </div>
       </div>
 
       {successMessage && (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-center space-x-3 text-emerald-800">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-          <p className="text-sm font-medium">{successMessage}</p>
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-3 text-emerald-900">
+          <div className="flex items-start space-x-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+            <p className="text-sm font-medium">{successMessage}</p>
+          </div>
+          <div className="flex flex-wrap gap-2 pl-8">
+            <button
+              type="button"
+              onClick={() => setActiveTab('rkas')}
+              className="inline-flex items-center space-x-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition"
+            >
+              <span>Buka Penyusunan RKAS</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('rating')}
+              className="inline-flex items-center space-x-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition"
+            >
+              <span>Lihat Perankingan Program</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('reporting')}
+              className="inline-flex items-center space-x-1.5 bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold px-3.5 py-2 rounded-lg transition"
+            >
+              <span>Buka Pelaporan & SPJ</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -102,10 +146,10 @@ export const DapodikUpload: React.FC<DapodikUploadProps> = ({
             <div>
               <h3 className="font-bold text-slate-900 text-base mb-2 flex items-center space-x-2">
                 <FileText className="w-5 h-5 text-blue-600" />
-                <span>1. Upload Dokumen ARKAS (PDF / Excel / Word / dll)</span>
+                <span>1. Upload Dokumen RAPBS / ARKAS (PDF / Excel / Word / dll)</span>
               </h3>
               <p className="text-xs text-slate-500 mb-6">
-                Upload rincian kertas kerja / anggaran dari aplikasi ARKAS sekolah dalam berbagai format dokumen.
+                Upload rincian kertas kerja / RAPBS / anggaran dari aplikasi ARKAS sekolah dalam berbagai format dokumen.
               </p>
 
               <div
@@ -136,7 +180,7 @@ export const DapodikUpload: React.FC<DapodikUploadProps> = ({
                   htmlFor="arkas-upload"
                   className="mt-4 inline-block bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2 rounded-xl cursor-pointer transition shadow-sm"
                 >
-                  Pilih File ARKAS
+                  Pilih File RAPBS / ARKAS
                 </label>
               </div>
             </div>
@@ -150,7 +194,7 @@ export const DapodikUpload: React.FC<DapodikUploadProps> = ({
                 <span>2. Upload Dokumen Rapor Pendidikan (PDF / Excel / Word / dll)</span>
               </h3>
               <p className="text-xs text-slate-500 mb-6">
-                Upload hasil unduhan Rapor Pendidikan sekolah untuk penjenjangan prioritas mutu.
+                Upload hasil unduhan Rapor Pendidikan sekolah untuk penjenjangan prioritas mutu & rekomendasi PBD.
               </p>
 
               <div

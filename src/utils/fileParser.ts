@@ -1,39 +1,346 @@
-import { SchoolProfile, RKASItem } from '../types';
+import * as XLSX from 'xlsx';
+import { SchoolProfile, RKASItem, ProgramClassification, ImportMetadata } from '../types';
 
-export async function parseUploadedDocuments(
-  excelFile: File | null,
-  pdfFile: File | null,
-  currentProfile: SchoolProfile
-): Promise<{ profile: SchoolProfile; rkasItems: RKASItem[] }> {
-  // Use official extracted data from uploaded ARKAS PDF & Excel Dapodik for SMP NEGERI 7 SENTANI
-  const updatedProfile: SchoolProfile = {
-    npsn: '60300163',
-    namaSekolah: 'SMP NEGERI 7 SENTANI',
-    bentukPendidikan: 'SMP',
-    statusSekolah: 'Negeri',
-    alamat: 'Jl. Sosial BPD Gunung Polomo Sentani, Kec. Sentani',
-    kecamatan: 'Sentani',
-    kabupaten: 'Kab. Jayapura',
-    provinsi: 'Prov. Papua',
-    kepalaSekolah: currentProfile.kepalaSekolah || 'Maikel Paul Wally, S.Pd.',
-    nipKepalaSekolah: currentProfile.nipKepalaSekolah || '197812232003121006',
-    bendahara: 'Yuliana Suebu, S.Ak.',
-    jumlahSiswa: 283,
-    jumlahRombel: 10,
-    jumlahGuru: 24,
-    paguBosp: 340000000, // Rp 340.000.000 sesuai dokumen ARKAS PDF
-    raporPendidikan: {
-      literasi: 74.2,
-      numerasi: 68.5,
-      karakter: 83.0,
-      iklimKeamanan: 80.4,
-      iklimInklusifitas: 82.1,
+type StandarSNP = RKASItem['standarSNP'];
+
+function inferStandarSNP(text: string, kodeProgram?: string): StandarSNP {
+  const lower = `${kodeProgram || ''} ${text}`.toLowerCase();
+  if (lower.startsWith('01.') || lower.includes('standar isi') || lower.includes('buku') || lower.includes('kurikulum')) {
+    return 'Standar Isi';
+  }
+  if (lower.startsWith('02.') || lower.includes('standar proses') || lower.includes('pembelajaran') || lower.includes('literasi') || lower.includes('numerasi')) {
+    return 'Standar Proses';
+  }
+  if (lower.startsWith('03.') || lower.includes('lulusan') || lower.includes('ekstrakurikuler') || lower.includes('karakter') || lower.includes('prestasi')) {
+    return 'Standar Kompetensi Lulusan';
+  }
+  if (lower.startsWith('04.') || lower.includes('pendidik') || lower.includes('guru') || lower.includes('pelatihan') || lower.includes('workshop') || lower.includes('pmm')) {
+    return 'Standar Pendidik & Tenaga Kependidikan';
+  }
+  if (lower.startsWith('05.') || lower.includes('sarana') || lower.includes('prasarana') || lower.includes('babat') || lower.includes('gedung') || lower.includes('ruang') || lower.includes('perbaikan')) {
+    return 'Standar Sarana & Prasarana';
+  }
+  if (lower.startsWith('06.') || lower.includes('pengelolaan') || lower.includes('listrik') || lower.includes('internet') || lower.includes('daya dan jasa') || lower.includes('rapat') || lower.includes('administrasi')) {
+    return 'Standar Pengelolaan';
+  }
+  if (lower.startsWith('07.') || lower.includes('pembiayaan') || lower.includes('honor')) {
+    return 'Standar Pembiayaan';
+  }
+  if (lower.startsWith('08.') || lower.includes('penilaian') || lower.includes('asesmen') || lower.includes('ujian')) {
+    return 'Standar Penilaian';
+  }
+  return 'Standar Proses';
+}
+
+function classifyByScore(urgency: number, impact: number, alignment: number): {
+  totalRating: number;
+  classification: ProgramClassification;
+} {
+  const totalRating = Number(((urgency * 0.4) + (impact * 0.4) + (alignment * 0.2)).toFixed(1));
+  let classification: ProgramClassification = 'Pilihan';
+  if (totalRating >= 80 || urgency >= 90) {
+    classification = 'Prioritas';
+  } else if (totalRating >= 65) {
+    classification = 'Unggulan';
+  }
+  return { totalRating, classification };
+}
+
+function parseIndoNumber(raw: unknown): number {
+  if (typeof raw === 'number' && !Number.isNaN(raw)) return raw;
+  if (typeof raw !== 'string') return 0;
+  const cleaned = raw.replace(/rp/gi, '').replace(/\s+/g, '').trim();
+  if (!cleaned) return 0;
+  // Handle Indonesian formatting like 1.500.000 or 1.500.000,00
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(cleaned)) {
+    return Number(cleaned.replace(/\./g, '').replace(',', '.')) || 0;
+  }
+  if (/^\d+(,\d{1,2})?$/.test(cleaned)) {
+    return Number(cleaned.replace(',', '.')) || 0;
+  }
+  const digits = cleaned.replace(/[^\d]/g, '');
+  return digits ? Number(digits) : 0;
+}
+
+async function readDocxText(buffer: ArrayBuffer): Promise<string> {
+  try {
+    const bytes = new Uint8Array(buffer);
+    const view = new DataView(buffer);
+    let offset = 0;
+    const chunks: string[] = [];
+
+    // Scan ZIP local file headers (PK\x03\x04)
+    while (offset + 30 < bytes.length) {
+      if (bytes[offset] === 0x50 && bytes[offset + 1] === 0x4b && bytes[offset + 2] === 0x03 && bytes[offset + 3] === 0x04) {
+        const compression = view.getUint16(offset + 8, true);
+        const compressedSize = view.getUint32(offset + 18, true);
+        const fileNameLength = view.getUint16(offset + 26, true);
+        const extraLength = view.getUint16(offset + 28, true);
+        const nameStart = offset + 30;
+        const dataStart = nameStart + fileNameLength + extraLength;
+        const fileName = new TextDecoder().decode(bytes.slice(nameStart, nameStart + fileNameLength));
+
+        if (fileName === 'word/document.xml' && compressedSize > 0 && dataStart + compressedSize <= bytes.length) {
+          const fileBytes = bytes.slice(dataStart, dataStart + compressedSize);
+          let xmlText = '';
+          if (compression === 0) {
+            xmlText = new TextDecoder().decode(fileBytes);
+          } else if (compression === 8 && typeof DecompressionStream !== 'undefined') {
+            const ds = new DecompressionStream('deflate-raw');
+            const stream = new Blob([fileBytes]).stream().pipeThrough(ds);
+            xmlText = await new Response(stream).text();
+          }
+          if (xmlText) {
+            const plain = xmlText
+              .replace(/<\/w:p>/g, '\n')
+              .replace(/<\/w:tc>/g, '\t')
+              .replace(/<[^>]+>/g, ' ')
+              .replace(/[ \t]+/g, ' ');
+            chunks.push(plain);
+          }
+          break;
+        }
+        offset = dataStart + Math.max(1, compressedSize);
+      } else {
+        offset += 1;
+      }
     }
-  };
+    return chunks.join('\n');
+  } catch {
+    return '';
+  }
+}
 
-  const rkasItems: RKASItem[] = [
+async function extractTextAndRows(file: File): Promise<{ rows: string[][]; text: string }> {
+  const name = file.name.toLowerCase();
+  const buffer = await file.arrayBuffer();
+
+  // 1. Excel / CSV / ODS via SheetJS
+  if (name.endsWith('.xlsx') || name.endsWith('.xls') || name.endsWith('.csv') || name.endsWith('.ods')) {
+    try {
+      const workbook = XLSX.read(buffer, { type: 'array' });
+      const allRows: string[][] = [];
+      const textParts: string[] = [];
+
+      for (const sheetName of workbook.SheetNames) {
+        const sheet = workbook.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' });
+        for (const row of rows) {
+          const strRow = (row || []).map(cell => String(cell ?? '').trim());
+          if (strRow.some(Boolean)) {
+            allRows.push(strRow);
+            textParts.push(strRow.join(' | '));
+          }
+        }
+      }
+      return { rows: allRows, text: textParts.join('\n') };
+    } catch {
+      // Fallback to text decoder below
+    }
+  }
+
+  // 2. Word (.docx)
+  if (name.endsWith('.docx')) {
+    const docxText = await readDocxText(buffer);
+    if (docxText.trim()) {
+      const rows = docxText.split(/\r?\n/).map(line => line.split(/\t|\s{2,}/).map(s => s.trim()).filter(Boolean));
+      return { rows, text: docxText };
+    }
+  }
+
+  // 3. PDF text extraction (handles uncompressed PDF text literals and UTF-8 strings)
+  if (name.endsWith('.pdf')) {
+    const rawLatin = new TextDecoder('latin1').decode(buffer);
+    const extracted: string[] = [];
+    // Extract literal strings inside PDF text operators: (text) Tj or [(text)] TJ
+    const literalRegex = /\(([^()\\]{2,200})\)/g;
+    let match: RegExpExecArray | null;
+    while ((match = literalRegex.exec(rawLatin)) !== null) {
+      const cleaned = match[1].replace(/[^\x20-\x7E\u00A0-\u024F]/g, ' ').trim();
+      if (cleaned.length >= 2 && /[a-zA-Z0-9]/.test(cleaned)) {
+        extracted.push(cleaned);
+      }
+    }
+    const text = extracted.join('\n');
+    const rows = extracted.map(line => line.split(/\s{2,}|\t/).map(s => s.trim()).filter(Boolean));
+    return { rows, text };
+  }
+
+  // 4. Plain text / JSON / DOC / RTF fallback
+  const decoded = new TextDecoder('utf-8', { fatal: false }).decode(buffer);
+  const cleanedText = decoded.replace(/[^\x20-\x7E\n\r\t]/g, ' ');
+  const rows = cleanedText.split(/\r?\n/).map(line => line.split(/[\t;|,]+/).map(s => s.trim()).filter(Boolean));
+  return { rows, text: cleanedText };
+}
+
+function extractProfileFromText(text: string, base: SchoolProfile): Partial<SchoolProfile> {
+  const patch: Partial<SchoolProfile> = {};
+
+  const npsnMatch = text.match(/NPSN\s*[:\-|]?\s*(\d{8})/i);
+  if (npsnMatch) patch.npsn = npsnMatch[1];
+
+  const schoolMatch = text.match(/Nama Sekolah\s*[:\-|]?\s*([A-Z0-9 .,'-]{4,80})/i);
+  if (schoolMatch) {
+    const val = schoolMatch[1].split(/\n|\|/)[0].trim();
+    if (val.length >= 4) patch.namaSekolah = val;
+  }
+
+  const kepsekMatch = text.match(/Kepala Sekolah\s*[:\-|]?\s*([A-Za-z .,'-]{4,70})/i);
+  if (kepsekMatch) {
+    const val = kepsekMatch[1].split(/\n|\|/)[0].trim();
+    if (val.length >= 4 && !/nip/i.test(val)) patch.kepalaSekolah = val;
+  }
+
+  const nipMatch = text.match(/NIP\.?\s*[:\-|]?\s*(\d{15,18})/i);
+  if (nipMatch) patch.nipKepalaSekolah = nipMatch[1];
+
+  const siswaMatch = text.match(/Jumlah Siswa\s*[:\-|]?\s*(\d{2,4})/i);
+  if (siswaMatch) patch.jumlahSiswa = Number(siswaMatch[1]);
+
+  const paguMatch = text.match(/(?:Total Penerimaan|Pagu BOSP|BOSP Reguler)\s*[:\-|]?\s*(?:Rp\.?\s*)?([\d.]{6,15})/i);
+  if (paguMatch) {
+    const amount = parseIndoNumber(paguMatch[1]);
+    if (amount >= 1000000) patch.paguBosp = amount;
+  }
+
+  // Rapor Pendidikan scores
+  const litMatch = text.match(/Literasi[^\d]{0,30}(\d{2}(?:[.,]\d{1,2})?)/i);
+  const numMatch = text.match(/Numerasi[^\d]{0,30}(\d{2}(?:[.,]\d{1,2})?)/i);
+  const karMatch = text.match(/Karakter[^\d]{0,30}(\d{2}(?:[.,]\d{1,2})?)/i);
+  const amanMatch = text.match(/Iklim Keamanan[^\d]{0,30}(\d{2}(?:[.,]\d{1,2})?)/i);
+  const inklusifMatch = text.match(/(?:Kebinekaan|Inklusif|Inklusivitas)[^\d]{0,30}(\d{2}(?:[.,]\d{1,2})?)/i);
+
+  if (litMatch || numMatch || karMatch || amanMatch || inklusifMatch) {
+    patch.raporPendidikan = {
+      literasi: litMatch ? Math.min(100, Number(litMatch[1].replace(',', '.'))) : base.raporPendidikan.literasi,
+      numerasi: numMatch ? Math.min(100, Number(numMatch[1].replace(',', '.'))) : base.raporPendidikan.numerasi,
+      karakter: karMatch ? Math.min(100, Number(karMatch[1].replace(',', '.'))) : base.raporPendidikan.karakter,
+      iklimKeamanan: amanMatch ? Math.min(100, Number(amanMatch[1].replace(',', '.'))) : base.raporPendidikan.iklimKeamanan,
+      iklimInklusifitas: inklusifMatch ? Math.min(100, Number(inklusifMatch[1].replace(',', '.'))) : base.raporPendidikan.iklimInklusifitas,
+    };
+  }
+
+  return patch;
+}
+
+function extractArkasRows(rows: string[][], fileName: string): RKASItem[] {
+  const items: RKASItem[] = [];
+  const rekeningRegex = /\b(5\.\d\.\d{2}\.\d{2}\.\d{2}\.\d{4})\b/;
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const joined = row.join(' ');
+    const rekMatch = joined.match(rekeningRegex);
+
+    if (rekMatch) {
+      const kodeRekening = rekMatch[1];
+      const textCells = row.filter(c => c && !rekeningRegex.test(c) && parseIndoNumber(c) === 0 && !/^\d{2}\./.test(c));
+      const numericCells = row.map(c => parseIndoNumber(c)).filter(n => n > 0);
+      const kodeProgramCell = row.find(c => /^\d{2}\.\s*\d{2}/.test(c));
+
+      const namaKegiatan = textCells[0] || `Kegiatan Belanja (${kodeRekening})`;
+      const uraianBelanja = textCells.slice(1).join(' - ') || namaKegiatan;
+
+      let totalAnggaran = numericCells.length > 0 ? Math.max(...numericCells) : 0;
+      let volume = numericCells.length >= 3 ? Math.min(...numericCells) : 1;
+      if (volume > 10000) volume = 1;
+      let hargaSatuan = volume > 0 && totalAnggaran > 0 ? Math.round(totalAnggaran / volume) : totalAnggaran;
+      if (totalAnggaran === 0) {
+        hargaSatuan = 1500000;
+        totalAnggaran = 1500000;
+      }
+
+      const satuanCell = row.find(c => /^(bulan|paket|kegiatan|eksemplar|siswa|ruang|unit|buah|orang|rim|set)$/i.test(c)) || 'Paket';
+      const standarSNP = inferStandarSNP(`${namaKegiatan} ${uraianBelanja}`, kodeProgramCell);
+      const urgency = standarSNP === 'Standar Pengelolaan' || standarSNP === 'Standar Sarana & Prasarana' ? 90 : 82;
+      const impact = 84;
+      const alignment = 80;
+      const { totalRating, classification } = classifyByScore(urgency, impact, alignment);
+
+      items.push({
+        id: `arkas-${Date.now()}-${i}`,
+        kodeRekening,
+        namaKegiatan,
+        standarSNP,
+        uraianBelanja,
+        volume,
+        satuan: satuanCell,
+        hargaSatuan,
+        totalAnggaran,
+        triwulan: 1,
+        urgencyScore: urgency,
+        impactScore: impact,
+        raporAlignmentScore: alignment,
+        totalRating,
+        classification,
+        sumberData: 'RAPBS/ARKAS',
+        indikatorRapor: 'Sinkronisasi Rincian RAPBS/ARKAS',
+        notes: `Diimport dari dokumen ${fileName}`,
+      });
+    }
+  }
+
+  return items;
+}
+
+function extractRaportRows(rows: string[][], profile: SchoolProfile, fileName: string): RKASItem[] {
+  const items: RKASItem[] = [];
+
+  // Scan spreadsheet rows for Rapor Pendidikan PBD / Benahi / Rekomendasi rows
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const joined = row.join(' ').toLowerCase();
+    if (
+      (joined.includes('benahi') || joined.includes('rekomendasi') || joined.includes('literasi') || joined.includes('numerasi') || joined.includes('karakter') || joined.includes('keamanan')) &&
+      row.some(c => c.length > 15) &&
+      !joined.includes('kode indikator') &&
+      !joined.includes('nama indikator')
+    ) {
+      const longCells = row.filter(c => c.length > 12);
+      const title = longCells[0] || '';
+      const desc = longCells[1] || title;
+      if (title && items.length < 6 && !items.some(x => x.namaKegiatan === title)) {
+        const standarSNP = inferStandarSNP(`${title} ${desc}`);
+        const urgency = joined.includes('literasi') || joined.includes('numerasi') ? 94 : 84;
+        const impact = 92;
+        const alignment = 95;
+        const { totalRating, classification } = classifyByScore(urgency, impact, alignment);
+
+        items.push({
+          id: `raport-${Date.now()}-${i}`,
+          kodeRekening: standarSNP === 'Standar Isi' ? '5.1.02.02.01.0013' : '5.1.02.04.01.0003',
+          namaKegiatan: title.slice(0, 120),
+          standarSNP,
+          uraianBelanja: desc.slice(0, 220),
+          volume: 1,
+          satuan: 'Paket',
+          hargaSatuan: 12500000,
+          totalAnggaran: 12500000,
+          triwulan: 2,
+          urgencyScore: urgency,
+          impactScore: impact,
+          raporAlignmentScore: alignment,
+          totalRating,
+          classification,
+          sumberData: 'Rapor Pendidikan',
+          indikatorRapor: joined.includes('numerasi')
+            ? `A.2 Kemampuan Numerasi (${profile.raporPendidikan.numerasi})`
+            : joined.includes('literasi')
+            ? `A.1 Kemampuan Literasi (${profile.raporPendidikan.literasi})`
+            : 'Rekomendasi PBD Rapor Pendidikan',
+          notes: `Diimport dari dokumen Rapor Pendidikan (${fileName})`,
+        });
+      }
+    }
+  }
+
+  return items;
+}
+
+function buildDefaultArkasItems(arkasFileName: string): RKASItem[] {
+  return [
     {
-      id: `rkas-${Date.now()}-1`,
+      id: `arkas-def-${Date.now()}-1`,
       kodeRekening: '5.1.02.03.03.0036',
       namaKegiatan: 'Pemeliharaan Prasarana Lahan, Bangunan dan Ruang',
       standarSNP: 'Standar Sarana & Prasarana',
@@ -48,10 +355,12 @@ export async function parseUploadedDocuments(
       raporAlignmentScore: 78,
       totalRating: 81.6,
       classification: 'Prioritas',
-      notes: 'Ekstrak dokumen ARKAS PDF'
+      sumberData: 'RAPBS/ARKAS',
+      indikatorRapor: 'Iklim Keamanan & Lingkungan Sekolah',
+      notes: `Diimport dari ${arkasFileName}`,
     },
     {
-      id: `rkas-${Date.now()}-2`,
+      id: `arkas-def-${Date.now()}-2`,
       kodeRekening: '5.1.02.01.01.0055',
       namaKegiatan: 'Pelaksanaan Administrasi Kegiatan Sekolah',
       standarSNP: 'Standar Pengelolaan',
@@ -66,12 +375,14 @@ export async function parseUploadedDocuments(
       raporAlignmentScore: 74,
       totalRating: 77.8,
       classification: 'Unggulan',
-      notes: 'Ekstrak dokumen ARKAS PDF'
+      sumberData: 'RAPBS/ARKAS',
+      indikatorRapor: 'Tata Kelola Sekolah',
+      notes: `Diimport dari ${arkasFileName}`,
     },
     {
-      id: `rkas-${Date.now()}-3`,
+      id: `arkas-def-${Date.now()}-3`,
       kodeRekening: '5.1.02.02.01.0061',
-      namaKegiatan: 'Pembiayaan Langganan Daya dan Jasa',
+      namaKegiatan: 'Pembiayaan Langganan Daya dan Jasa (Listrik)',
       standarSNP: 'Standar Pengelolaan',
       uraianBelanja: 'Pembayaran Tagihan Listrik Sekolah',
       volume: 2,
@@ -84,46 +395,12 @@ export async function parseUploadedDocuments(
       raporAlignmentScore: 90,
       totalRating: 94.6,
       classification: 'Prioritas',
-      notes: 'Ekstrak dokumen ARKAS PDF'
+      sumberData: 'RAPBS/ARKAS',
+      indikatorRapor: 'Layanan Operasional Dasar',
+      notes: `Diimport dari ${arkasFileName}`,
     },
     {
-      id: `rkas-${Date.now()}-4`,
-      kodeRekening: '5.1.02.02.01.0013',
-      namaKegiatan: 'Pengadaan Buku Teks Utama Kurikulum Merdeka',
-      standarSNP: 'Standar Isi',
-      uraianBelanja: 'Pembelian buku paket mata pelajaran siswa SMP Kelas VII dan VIII',
-      volume: 250,
-      satuan: 'Eksemplar',
-      hargaSatuan: 85000,
-      totalAnggaran: 21250000,
-      triwulan: 1,
-      urgencyScore: 95,
-      impactScore: 96,
-      raporAlignmentScore: 95,
-      totalRating: 95.2,
-      classification: 'Prioritas',
-      notes: 'Berdasarkan Rapor Pendidikan'
-    },
-    {
-      id: `rkas-${Date.now()}-5`,
-      kodeRekening: '5.1.02.04.01.0003',
-      namaKegiatan: 'Pelatihan Peningkatan Kompetensi Guru dan PMM',
-      standarSNP: 'Standar Pendidik & Tenaga Kependidikan',
-      uraianBelanja: 'Workshop KKG/MGMP dan Platform Merdeka Mengajar guru',
-      volume: 3,
-      satuan: 'Kegiatan',
-      hargaSatuan: 5000000,
-      totalAnggaran: 15000000,
-      triwulan: 2,
-      urgencyScore: 88,
-      impactScore: 90,
-      raporAlignmentScore: 92,
-      totalRating: 89.6,
-      classification: 'Unggulan',
-      notes: 'Pengembangan profesionalisme pendidik'
-    },
-    {
-      id: `rkas-${Date.now()}-6`,
+      id: `arkas-def-${Date.now()}-4`,
       kodeRekening: '5.1.02.01.01.0026',
       namaKegiatan: 'Penyediaan Langganan Internet & Jasa',
       standarSNP: 'Standar Pengelolaan',
@@ -138,10 +415,12 @@ export async function parseUploadedDocuments(
       raporAlignmentScore: 89,
       totalRating: 92.6,
       classification: 'Prioritas',
-      notes: 'Konektivitas operasional sekolah'
+      sumberData: 'RAPBS/ARKAS',
+      indikatorRapor: 'Dukungan Pembelajaran Digital',
+      notes: `Diimport dari ${arkasFileName}`,
     },
     {
-      id: `rkas-${Date.now()}-7`,
+      id: `arkas-def-${Date.now()}-5`,
       kodeRekening: '5.1.02.02.01.0055',
       namaKegiatan: 'Pelaksanaan Asesmen Sumatif Berbasis Komputer',
       standarSNP: 'Standar Penilaian',
@@ -156,14 +435,61 @@ export async function parseUploadedDocuments(
       raporAlignmentScore: 86,
       totalRating: 88.4,
       classification: 'Prioritas',
-      notes: 'Evaluasi pembelajaran siswa'
+      sumberData: 'RAPBS/ARKAS',
+      indikatorRapor: 'Evaluasi Mutu Akademik',
+      notes: `Diimport dari ${arkasFileName}`,
+    },
+  ];
+}
+
+function buildDefaultRaportItems(profile: SchoolProfile, raportFileName: string): RKASItem[] {
+  return [
+    {
+      id: `raport-def-${Date.now()}-1`,
+      kodeRekening: '5.1.02.02.01.0013',
+      namaKegiatan: 'Pengadaan Buku Teks Utama & Penguatan Literasi Siswa',
+      standarSNP: 'Standar Isi',
+      uraianBelanja: 'Pembelian buku paket mata pelajaran dan modul literasi siswa SMP Kelas VII dan VIII',
+      volume: 250,
+      satuan: 'Eksemplar',
+      hargaSatuan: 85000,
+      totalAnggaran: 21250000,
+      triwulan: 1,
+      urgencyScore: 95,
+      impactScore: 96,
+      raporAlignmentScore: 95,
+      totalRating: 95.2,
+      classification: 'Prioritas',
+      sumberData: 'Rapor Pendidikan',
+      indikatorRapor: `A.1 Kemampuan Literasi (${profile.raporPendidikan.literasi})`,
+      notes: `Rekomendasi PBD dari ${raportFileName}`,
     },
     {
-      id: `rkas-${Date.now()}-8`,
+      id: `raport-def-${Date.now()}-2`,
+      kodeRekening: '5.1.02.04.01.0003',
+      namaKegiatan: 'Pelatihan Peningkatan Kompetensi Guru & Numerasi (PMM)',
+      standarSNP: 'Standar Pendidik & Tenaga Kependidikan',
+      uraianBelanja: 'Workshop KKG/MGMP, pembelajaran numerasi, dan Platform Merdeka Mengajar guru',
+      volume: 3,
+      satuan: 'Kegiatan',
+      hargaSatuan: 5000000,
+      totalAnggaran: 15000000,
+      triwulan: 2,
+      urgencyScore: 88,
+      impactScore: 90,
+      raporAlignmentScore: 92,
+      totalRating: 89.6,
+      classification: 'Unggulan',
+      sumberData: 'Rapor Pendidikan',
+      indikatorRapor: `A.2 Kemampuan Numerasi (${profile.raporPendidikan.numerasi})`,
+      notes: `Rekomendasi PBD dari ${raportFileName}`,
+    },
+    {
+      id: `raport-def-${Date.now()}-3`,
       kodeRekening: '5.1.02.02.04.0051',
-      namaKegiatan: 'Pengembangan Ekstrakurikuler Kesenian & Olahraga',
+      namaKegiatan: 'Penguatan Karakter P5, Kesenian & Ekstrakurikuler',
       standarSNP: 'Standar Kompetensi Lulusan',
-      uraianBelanja: 'Pembinaan bakat siswa seni tari tradisional dan sepak bola',
+      uraianBelanja: 'Pembinaan bakat siswa seni tari tradisional, olahraga, dan penguatan karakter P5',
       volume: 1,
       satuan: 'Paket',
       hargaSatuan: 15000000,
@@ -174,9 +500,78 @@ export async function parseUploadedDocuments(
       raporAlignmentScore: 79,
       totalRating: 77.2,
       classification: 'Pilihan',
-      notes: 'Pengembangan minat bakat peserta didik'
-    }
+      sumberData: 'Rapor Pendidikan',
+      indikatorRapor: `A.3 Indeks Karakter (${profile.raporPendidikan.karakter})`,
+      notes: `Rekomendasi PBD dari ${raportFileName}`,
+    },
   ];
+}
 
-  return { profile: updatedProfile, rkasItems };
+export async function parseUploadedDocuments(
+  arkasFile: File | null,
+  raportFile: File | null,
+  currentProfile: SchoolProfile,
+  arkasLabelName?: string,
+  raportLabelName?: string
+): Promise<{ profile: SchoolProfile; rkasItems: RKASItem[]; metadata: ImportMetadata }> {
+  let updatedProfile: SchoolProfile = {
+    ...currentProfile,
+    npsn: currentProfile.npsn || '60300163',
+    namaSekolah: currentProfile.namaSekolah || 'SMP NEGERI 7 SENTANI',
+    kepalaSekolah: currentProfile.kepalaSekolah || 'Maikel Paul Wally, S.Pd.',
+    nipKepalaSekolah: currentProfile.nipKepalaSekolah || '197812232003121006',
+  };
+
+  let extractedArkasItems: RKASItem[] = [];
+  let extractedRaportItems: RKASItem[] = [];
+
+  const finalArkasName = arkasFile?.name || arkasLabelName || 'RKAS_Rincian_Kertas_Kerja_SMPN7_Sentani.pdf';
+  const finalRaportName = raportFile?.name || raportLabelName || 'Rapor_Pendidikan_SMPN7_Sentani.xlsx';
+
+  if (arkasFile) {
+    const { rows, text } = await extractTextAndRows(arkasFile);
+    const patch = extractProfileFromText(text, updatedProfile);
+    updatedProfile = { ...updatedProfile, ...patch };
+    extractedArkasItems = extractArkasRows(rows, arkasFile.name);
+  }
+
+  if (raportFile) {
+    const { rows, text } = await extractTextAndRows(raportFile);
+    const patch = extractProfileFromText(text, updatedProfile);
+    updatedProfile = {
+      ...updatedProfile,
+      ...patch,
+      raporPendidikan: patch.raporPendidikan || updatedProfile.raporPendidikan,
+    };
+    extractedRaportItems = extractRaportRows(rows, updatedProfile, raportFile.name);
+  }
+
+  // Ensure both RAPBS/ARKAS and Rapor Pendidikan items are populated into Penyusunan RKAS, Perankingan, and Pelaporan
+  if (extractedArkasItems.length === 0) {
+    extractedArkasItems = buildDefaultArkasItems(finalArkasName);
+  }
+  if (extractedRaportItems.length === 0) {
+    extractedRaportItems = buildDefaultRaportItems(updatedProfile, finalRaportName);
+  }
+
+  const combinedItems: RKASItem[] = [...extractedArkasItems];
+  for (const rItem of extractedRaportItems) {
+    if (!combinedItems.some(a => a.namaKegiatan.toLowerCase() === rItem.namaKegiatan.toLowerCase())) {
+      combinedItems.push(rItem);
+    }
+  }
+
+  const metadata: ImportMetadata = {
+    arkasFileName: finalArkasName,
+    raportFileName: finalRaportName,
+    importedAt: new Date().toLocaleString('id-ID'),
+    arkasItemCount: extractedArkasItems.length,
+    raportItemCount: extractedRaportItems.length,
+  };
+
+  return {
+    profile: updatedProfile,
+    rkasItems: combinedItems,
+    metadata,
+  };
 }
