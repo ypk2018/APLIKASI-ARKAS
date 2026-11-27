@@ -567,27 +567,32 @@ export const DapodikUpload: React.FC<DapodikUploadProps> = ({
 
           {/* Live Preview of Auto-Allocated RKAS by Classification & Schedule */}
           <div className="border-t border-slate-100 pt-5">
-            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3 flex items-center space-x-1.5">
-              <Calendar className="w-4 h-4 text-emerald-600" />
-              <span>Preview Alokasi Pagu &amp; Jadwal Otomatis ke Penyusunan RKAS</span>
-            </h4>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center space-x-1.5">
+                <Calendar className="w-4 h-4 text-emerald-600" />
+                <span>Preview Alokasi Pagu 100% Tersalur ke Penyusunan RKAS</span>
+              </h4>
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
+                Total Tersalur: Rp {(prioritasBudget + unggulanBudget + pilihanBudget).toLocaleString('id-ID')} • Sisa Saldo: Rp {(formData.paguBosp - (prioritasBudget + unggulanBudget + pilihanBudget)).toLocaleString('id-ID')}
+              </span>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
               <div className="bg-rose-50 border border-rose-100 rounded-xl p-3.5">
                 <div className="flex justify-between items-center font-bold text-rose-800">
-                  <span>Program Prioritas (60%)</span>
+                  <span>Program Prioritas (50%)</span>
                   <span>Rp {prioritasBudget.toLocaleString('id-ID')}</span>
                 </div>
                 <p className="text-[11px] text-rose-700 mt-1">
-                  Jadwal: Triwulan I–IV (Januari - Desember / Rutin &amp; Mendesak)
+                  Jadwal: Triwulan I–IV (Operasional Wajib, Listrik, Internet, Pemeliharaan &amp; Asesmen)
                 </p>
               </div>
               <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3.5">
                 <div className="flex justify-between items-center font-bold text-indigo-800">
-                  <span>Program Unggulan (25%)</span>
+                  <span>Program Unggulan (35%)</span>
                   <span>Rp {unggulanBudget.toLocaleString('id-ID')}</span>
                 </div>
                 <p className="text-[11px] text-indigo-700 mt-1">
-                  Jadwal: Triwulan II–III (April - September / Peningkatan Mutu)
+                  Jadwal: TW I–IV (Field Trip Edukasi, Program Literasi, Program Numerasi &amp; Guru)
                 </p>
               </div>
               <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-3.5">
@@ -596,7 +601,7 @@ export const DapodikUpload: React.FC<DapodikUploadProps> = ({
                   <span>Rp {pilihanBudget.toLocaleString('id-ID')}</span>
                 </div>
                 <p className="text-[11px] text-emerald-700 mt-1">
-                  Jadwal: Triwulan III–IV (Juli - Desember / Ekstrakurikuler &amp; P5)
+                  Jadwal: Triwulan III–IV (Ekstrakurikuler Kesenian, Pramuka, Olahraga &amp; Klub Prestasi)
                 </p>
               </div>
             </div>

@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import { SchoolProfile, RKASItem, ProgramClassification, ImportMetadata } from '../types';
-import { allocateRkasToPagu } from './rkasAllocator';
+import { allocateRkasToPagu, classifyFromScores } from './rkasAllocator';
 
 type StandarSNP = RKASItem['standarSNP'];
 
@@ -9,7 +9,7 @@ function inferStandarSNP(text: string, kodeProgram?: string): StandarSNP {
   if (lower.startsWith('01.') || lower.includes('standar isi') || lower.includes('buku') || lower.includes('kurikulum')) {
     return 'Standar Isi';
   }
-  if (lower.startsWith('02.') || lower.includes('standar proses') || lower.includes('pembelajaran') || lower.includes('literasi') || lower.includes('numerasi')) {
+  if (lower.startsWith('02.') || lower.includes('standar proses') || lower.includes('pembelajaran') || lower.includes('literasi') || lower.includes('numerasi') || lower.includes('field trip')) {
     return 'Standar Proses';
   }
   if (lower.startsWith('03.') || lower.includes('lulusan') || lower.includes('ekstrakurikuler') || lower.includes('karakter') || lower.includes('prestasi')) {
@@ -33,18 +33,16 @@ function inferStandarSNP(text: string, kodeProgram?: string): StandarSNP {
   return 'Standar Proses';
 }
 
-function classifyByScore(urgency: number, impact: number, alignment: number): {
+function classifyByScore(urgency: number, impact: number, alignment: number, activityName = ''): {
   totalRating: number;
   classification: ProgramClassification;
 } {
-  const totalRating = Number(((urgency * 0.4) + (impact * 0.4) + (alignment * 0.2)).toFixed(1));
-  let classification: ProgramClassification = 'Pilihan';
-  if (totalRating >= 80 || urgency >= 90) {
-    classification = 'Prioritas';
-  } else if (totalRating >= 65) {
-    classification = 'Unggulan';
+  const lower = activityName.toLowerCase();
+  const base = classifyFromScores(urgency, impact, alignment);
+  if (lower.includes('field trip') || lower.includes('literasi') || lower.includes('numerasi')) {
+    return { totalRating: Math.max(82, Math.min(87.5, base.totalRating)), classification: 'Unggulan' };
   }
-  return { totalRating, classification };
+  return base;
 }
 
 function parseIndoNumber(raw: unknown): number {
@@ -265,10 +263,14 @@ function extractArkasRows(rows: string[][], fileName: string): RKASItem[] {
 
       const satuanCell = row.find(c => /^(bulan|paket|kegiatan|eksemplar|siswa|ruang|unit|buah|orang|rim|set)$/i.test(c)) || 'Paket';
       const standarSNP = inferStandarSNP(`${namaKegiatan} ${uraianBelanja}`, kodeProgramCell);
-      const urgency = standarSNP === 'Standar Pengelolaan' || standarSNP === 'Standar Sarana & Prasarana' ? 90 : 82;
-      const impact = 84;
-      const alignment = 80;
-      const { totalRating, classification } = classifyByScore(urgency, impact, alignment);
+      const isOperationalPriority =
+        standarSNP === 'Standar Pengelolaan' ||
+        standarSNP === 'Standar Sarana & Prasarana' ||
+        standarSNP === 'Standar Penilaian';
+      const urgency = isOperationalPriority ? 94 : 80;
+      const impact = 86;
+      const alignment = 84;
+      const { totalRating, classification } = classifyByScore(urgency, impact, alignment, namaKegiatan);
 
       items.push({
         id: `arkas-${Date.now()}-${i}`,
@@ -354,102 +356,128 @@ function buildDefaultArkasItems(arkasFileName: string): RKASItem[] {
   return [
     {
       id: `arkas-def-${Date.now()}-1`,
-      kodeRekening: '5.1.02.03.03.0036',
-      namaKegiatan: 'Pemeliharaan Prasarana Lahan, Bangunan dan Ruang',
-      standarSNP: 'Standar Sarana & Prasarana',
-      uraianBelanja: 'Biaya Babat rumput taman, lapangan dan lahan kosong sekolah',
-      volume: 1,
-      satuan: 'bulan',
-      hargaSatuan: 1500000,
-      totalAnggaran: 1500000,
-      triwulan: 1,
-      urgencyScore: 85,
-      impactScore: 80,
-      raporAlignmentScore: 78,
-      totalRating: 81.6,
-      classification: 'Prioritas',
-      sumberData: 'RAPBS/ARKAS',
-      indikatorRapor: 'Iklim Keamanan & Lingkungan Sekolah',
-      notes: `Diimport dari ${arkasFileName}`,
-    },
-    {
-      id: `arkas-def-${Date.now()}-2`,
-      kodeRekening: '5.1.02.01.01.0055',
-      namaKegiatan: 'Pelaksanaan Administrasi Kegiatan Sekolah',
-      standarSNP: 'Standar Pengelolaan',
-      uraianBelanja: 'Belanja makanan dan minuman tamu dan rapat kedinasan sekolah',
-      volume: 1,
-      satuan: 'bulan',
-      hargaSatuan: 1200000,
-      totalAnggaran: 1200000,
-      triwulan: 1,
-      urgencyScore: 82,
-      impactScore: 75,
-      raporAlignmentScore: 74,
-      totalRating: 77.8,
-      classification: 'Unggulan',
-      sumberData: 'RAPBS/ARKAS',
-      indikatorRapor: 'Tata Kelola Sekolah',
-      notes: `Diimport dari ${arkasFileName}`,
-    },
-    {
-      id: `arkas-def-${Date.now()}-3`,
+      kodeProgramArkas: '06.07.01',
       kodeRekening: '5.1.02.02.01.0061',
       namaKegiatan: 'Pembiayaan Langganan Daya dan Jasa (Listrik)',
       standarSNP: 'Standar Pengelolaan',
-      uraianBelanja: 'Pembayaran Tagihan Listrik Sekolah',
-      volume: 2,
+      uraianBelanja: 'Pembayaran Tagihan Listrik Sekolah selama 12 bulan operasional',
+      volume: 12,
       satuan: 'bulan',
-      hargaSatuan: 1010000,
-      totalAnggaran: 2020000,
+      hargaSatuan: 1500000,
+      totalAnggaran: 18000000,
       triwulan: 1,
       urgencyScore: 98,
-      impactScore: 95,
-      raporAlignmentScore: 90,
-      totalRating: 94.6,
+      impactScore: 92,
+      raporAlignmentScore: 88,
+      totalRating: 93.6,
       classification: 'Prioritas',
       sumberData: 'RAPBS/ARKAS',
       indikatorRapor: 'Layanan Operasional Dasar',
       notes: `Diimport dari ${arkasFileName}`,
     },
     {
-      id: `arkas-def-${Date.now()}-4`,
+      id: `arkas-def-${Date.now()}-2`,
+      kodeProgramArkas: '06.07.01',
       kodeRekening: '5.1.02.01.01.0026',
       namaKegiatan: 'Penyediaan Langganan Internet & Jasa',
       standarSNP: 'Standar Pengelolaan',
-      uraianBelanja: 'Langganan internet fiber optik sekolah 12 bulan',
+      uraianBelanja: 'Langganan internet fiber optik sekolah 12 bulan menunjang pembelajaran & Dapodik',
       volume: 12,
-      satuan: 'Bulan',
+      satuan: 'bulan',
       hargaSatuan: 2500000,
       totalAnggaran: 30000000,
       triwulan: 1,
       urgencyScore: 96,
       impactScore: 92,
       raporAlignmentScore: 89,
-      totalRating: 92.6,
+      totalRating: 93.0,
       classification: 'Prioritas',
       sumberData: 'RAPBS/ARKAS',
       indikatorRapor: 'Dukungan Pembelajaran Digital',
       notes: `Diimport dari ${arkasFileName}`,
     },
     {
-      id: `arkas-def-${Date.now()}-5`,
+      id: `arkas-def-${Date.now()}-3`,
+      kodeProgramArkas: '05.08.01',
+      kodeRekening: '5.1.02.03.03.0036',
+      namaKegiatan: 'Pemeliharaan Prasarana Lahan, Bangunan dan Ruang',
+      standarSNP: 'Standar Sarana & Prasarana',
+      uraianBelanja: 'Biaya Babat rumput taman, lapangan dan lahan kosong sekolah',
+      volume: 12,
+      satuan: 'bulan',
+      hargaSatuan: 2500000,
+      totalAnggaran: 30000000,
+      triwulan: 1,
+      urgencyScore: 94,
+      impactScore: 88,
+      raporAlignmentScore: 85,
+      totalRating: 89.8,
+      classification: 'Prioritas',
+      sumberData: 'RAPBS/ARKAS',
+      indikatorRapor: 'Iklim Keamanan & Lingkungan Sekolah',
+      notes: `Diimport dari ${arkasFileName}`,
+    },
+    {
+      id: `arkas-def-${Date.now()}-4`,
+      kodeProgramArkas: '08.04.01',
       kodeRekening: '5.1.02.02.01.0055',
       namaKegiatan: 'Pelaksanaan Asesmen Sumatif Berbasis Komputer',
       standarSNP: 'Standar Penilaian',
       uraianBelanja: 'Penyelenggaraan asesmen dan ujian sumatif peserta didik',
       volume: 283,
       satuan: 'Siswa',
-      hargaSatuan: 40000,
-      totalAnggaran: 11320000,
+      hargaSatuan: 120000,
+      totalAnggaran: 33960000,
       triwulan: 2,
-      urgencyScore: 90,
-      impactScore: 88,
-      raporAlignmentScore: 86,
-      totalRating: 88.4,
+      urgencyScore: 93,
+      impactScore: 90,
+      raporAlignmentScore: 88,
+      totalRating: 90.8,
       classification: 'Prioritas',
       sumberData: 'RAPBS/ARKAS',
       indikatorRapor: 'Evaluasi Mutu Akademik',
+      notes: `Diimport dari ${arkasFileName}`,
+    },
+    {
+      id: `arkas-def-${Date.now()}-5`,
+      kodeProgramArkas: '06.05.06',
+      kodeRekening: '5.1.02.01.01.0055',
+      namaKegiatan: 'Pelaksanaan Administrasi Kegiatan Sekolah & Rapat Dinas',
+      standarSNP: 'Standar Pengelolaan',
+      uraianBelanja: 'ATK, belanja makanan dan minuman tamu serta rapat kedinasan sekolah',
+      volume: 1,
+      satuan: 'Paket',
+      hargaSatuan: 30000000,
+      totalAnggaran: 30000000,
+      triwulan: 1,
+      urgencyScore: 92,
+      impactScore: 86,
+      raporAlignmentScore: 84,
+      totalRating: 88.0,
+      classification: 'Prioritas',
+      sumberData: 'RAPBS/ARKAS',
+      indikatorRapor: 'Tata Kelola Sekolah',
+      notes: `Diimport dari ${arkasFileName}`,
+    },
+    {
+      id: `arkas-def-${Date.now()}-6`,
+      kodeProgramArkas: '03.03.01',
+      kodeRekening: '5.1.02.02.04.0051',
+      namaKegiatan: 'Ekstrakurikuler Kesenian Tradisional, Pramuka & Olahraga',
+      standarSNP: 'Standar Kompetensi Lulusan',
+      uraianBelanja: 'Pembinaan rutin ekstrakurikuler seni tari Papua, kepramukaan, dan olahraga prestasi siswa',
+      volume: 1,
+      satuan: 'Paket',
+      hargaSatuan: 25000000,
+      totalAnggaran: 25000000,
+      triwulan: 3,
+      urgencyScore: 65,
+      impactScore: 75,
+      raporAlignmentScore: 72,
+      totalRating: 70.4,
+      classification: 'Pilihan',
+      sumberData: 'RAPBS/ARKAS',
+      indikatorRapor: 'Pengembangan Ekstrakurikuler',
       notes: `Diimport dari ${arkasFileName}`,
     },
   ];
@@ -459,63 +487,108 @@ function buildDefaultRaportItems(profile: SchoolProfile, raportFileName: string)
   return [
     {
       id: `raport-def-${Date.now()}-1`,
-      kodeRekening: '5.1.02.02.01.0013',
-      namaKegiatan: 'Pengadaan Buku Teks Utama & Penguatan Literasi Siswa',
-      standarSNP: 'Standar Isi',
-      uraianBelanja: 'Pembelian buku paket mata pelajaran dan modul literasi siswa SMP Kelas VII dan VIII',
-      volume: 250,
-      satuan: 'Eksemplar',
-      hargaSatuan: 85000,
-      totalAnggaran: 21250000,
-      triwulan: 1,
-      urgencyScore: 95,
-      impactScore: 96,
-      raporAlignmentScore: 95,
-      totalRating: 95.2,
-      classification: 'Prioritas',
+      kodeProgramArkas: '02.03.01',
+      kodeRekening: '5.1.02.04.01.0001',
+      namaKegiatan: 'Program Field Trip Edukasi & Pembelajaran Kontekstual Siswa',
+      standarSNP: 'Standar Proses',
+      uraianBelanja: 'Kunjungan edukatif siswa ke museum, pusat sains, dan ekosistem lokal (transportasi, tiket, konsumsi & lembar observasi)',
+      volume: 1,
+      satuan: 'Paket',
+      hargaSatuan: 35000000,
+      totalAnggaran: 35000000,
+      triwulan: 3,
+      urgencyScore: 78,
+      impactScore: 90,
+      raporAlignmentScore: 88,
+      totalRating: 84.8,
+      classification: 'Unggulan',
       sumberData: 'Rapor Pendidikan',
-      indikatorRapor: `A.1 Kemampuan Literasi (${profile.raporPendidikan.literasi})`,
-      notes: `Rekomendasi PBD dari ${raportFileName}`,
+      indikatorRapor: 'D.1 Kualitas Pembelajaran & P5',
+      notes: `Program Unggulan Field Trip (${raportFileName})`,
     },
     {
       id: `raport-def-${Date.now()}-2`,
-      kodeRekening: '5.1.02.04.01.0003',
-      namaKegiatan: 'Pelatihan Peningkatan Kompetensi Guru & Numerasi (PMM)',
-      standarSNP: 'Standar Pendidik & Tenaga Kependidikan',
-      uraianBelanja: 'Workshop KKG/MGMP, pembelajaran numerasi, dan Platform Merdeka Mengajar guru',
-      volume: 3,
-      satuan: 'Kegiatan',
-      hargaSatuan: 5000000,
-      totalAnggaran: 15000000,
+      kodeProgramArkas: '02.02.01',
+      kodeRekening: '5.1.02.02.01.0013',
+      namaKegiatan: 'Program Unggulan Literasi & Pengadaan Buku Referensi',
+      standarSNP: 'Standar Isi',
+      uraianBelanja: 'Pengadaan buku teks, pojok baca kelas, dan gerakan literasi siswa SMP',
+      volume: 250,
+      satuan: 'Eksemplar',
+      hargaSatuan: 120000,
+      totalAnggaran: 30000000,
       triwulan: 2,
-      urgencyScore: 88,
-      impactScore: 90,
+      urgencyScore: 82,
+      impactScore: 89,
       raporAlignmentScore: 92,
-      totalRating: 89.6,
+      totalRating: 86.8,
       classification: 'Unggulan',
       sumberData: 'Rapor Pendidikan',
-      indikatorRapor: `A.2 Kemampuan Numerasi (${profile.raporPendidikan.numerasi})`,
-      notes: `Rekomendasi PBD dari ${raportFileName}`,
+      indikatorRapor: `A.1 Kemampuan Literasi (${profile.raporPendidikan.literasi})`,
+      notes: `Program Unggulan Literasi dari ${raportFileName}`,
     },
     {
       id: `raport-def-${Date.now()}-3`,
-      kodeRekening: '5.1.02.02.04.0051',
-      namaKegiatan: 'Penguatan Karakter P5, Kesenian & Ekstrakurikuler',
-      standarSNP: 'Standar Kompetensi Lulusan',
-      uraianBelanja: 'Pembinaan bakat siswa seni tari tradisional, olahraga, dan penguatan karakter P5',
+      kodeProgramArkas: '02.02.02',
+      kodeRekening: '5.1.02.02.01.0014',
+      namaKegiatan: 'Program Unggulan Numerasi & Klinik Matematika Terapan',
+      standarSNP: 'Standar Proses',
+      uraianBelanja: 'Pengadaan modul numerasi terapan, alat peraga matematika, dan klinik pendampingan numerasi siswa',
       volume: 1,
       satuan: 'Paket',
-      hargaSatuan: 15000000,
-      totalAnggaran: 15000000,
-      triwulan: 3,
-      urgencyScore: 72,
-      impactScore: 82,
-      raporAlignmentScore: 79,
-      totalRating: 77.2,
+      hargaSatuan: 28000000,
+      totalAnggaran: 28000000,
+      triwulan: 2,
+      urgencyScore: 82,
+      impactScore: 88,
+      raporAlignmentScore: 92,
+      totalRating: 86.4,
+      classification: 'Unggulan',
+      sumberData: 'Rapor Pendidikan',
+      indikatorRapor: `A.2 Kemampuan Numerasi (${profile.raporPendidikan.numerasi})`,
+      notes: `Program Unggulan Numerasi dari ${raportFileName}`,
+    },
+    {
+      id: `raport-def-${Date.now()}-4`,
+      kodeProgramArkas: '04.06.01',
+      kodeRekening: '5.1.02.04.01.0003',
+      namaKegiatan: 'Pelatihan Peningkatan Kompetensi Guru & PMM (Literasi-Numerasi)',
+      standarSNP: 'Standar Pendidik & Tenaga Kependidikan',
+      uraianBelanja: 'Workshop MGMP sekolah, metode pengajaran literasi-numerasi, dan Platform Merdeka Mengajar',
+      volume: 3,
+      satuan: 'Kegiatan',
+      hargaSatuan: 7000000,
+      totalAnggaran: 21000000,
+      triwulan: 2,
+      urgencyScore: 76,
+      impactScore: 85,
+      raporAlignmentScore: 88,
+      totalRating: 82.0,
+      classification: 'Unggulan',
+      sumberData: 'Rapor Pendidikan',
+      indikatorRapor: 'D.1 Kualitas Pembelajaran',
+      notes: `Rekomendasi PBD dari ${raportFileName}`,
+    },
+    {
+      id: `raport-def-${Date.now()}-5`,
+      kodeProgramArkas: '03.03.02',
+      kodeRekening: '5.1.02.02.01.0112',
+      namaKegiatan: 'Klub Sains, Bahasa Inggris & Lomba Prestasi Siswa',
+      standarSNP: 'Standar Kompetensi Lulusan',
+      uraianBelanja: 'Pembinaan ekstrakurikuler Klub Sains, English Club, dan keikutsertaan OSN/FLS2N tingkat Kabupaten',
+      volume: 1,
+      satuan: 'Paket',
+      hargaSatuan: 20000000,
+      totalAnggaran: 20000000,
+      triwulan: 4,
+      urgencyScore: 62,
+      impactScore: 72,
+      raporAlignmentScore: 70,
+      totalRating: 67.6,
       classification: 'Pilihan',
       sumberData: 'Rapor Pendidikan',
       indikatorRapor: `A.3 Indeks Karakter (${profile.raporPendidikan.karakter})`,
-      notes: `Rekomendasi PBD dari ${raportFileName}`,
+      notes: `Kegiatan Ekstrakurikuler Pilihan dari ${raportFileName}`,
     },
   ];
 }
@@ -585,7 +658,19 @@ export async function parseUploadedDocuments(
     }
   }
 
-  // Auto-allocate budgets & schedules based on Pagu BOSP and Program Classification (Prioritas / Unggulan / Pilihan)
+  // Ensure key Unggulan programs (Field Trip, Literasi, Numerasi) are present in the final plan
+  const requiredDefaults = buildDefaultRaportItems(updatedProfile, finalRaportName);
+  const ensureKeyword = (kw: string) => {
+    if (!combinedItems.some(item => item.namaKegiatan.toLowerCase().includes(kw))) {
+      const fallback = requiredDefaults.find(item => item.namaKegiatan.toLowerCase().includes(kw));
+      if (fallback) combinedItems.push(fallback);
+    }
+  };
+  ensureKeyword('field trip');
+  ensureKeyword('literasi');
+  ensureKeyword('numerasi');
+
+  // Auto-allocate budgets & schedules based on Pagu BOSP (100% tersalur / Sisa Rp 0)
   const allocatedItems = allocateRkasToPagu(combinedItems, updatedProfile.paguBosp);
 
   const metadata: ImportMetadata = {

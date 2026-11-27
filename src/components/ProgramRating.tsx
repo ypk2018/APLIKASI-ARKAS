@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
-import { RKASItem, ProgramClassification } from '../types';
-import { Star, Plus, Edit3, Trash2 } from 'lucide-react';
-import { getScheduleForClassification } from '../utils/rkasAllocator';
+import { RKASItem } from '../types';
+import { Star, Plus, Edit3, Trash2, RefreshCw } from 'lucide-react';
+import { allocateRkasToPagu, classifyFromScores, getScheduleForClassification } from '../utils/rkasAllocator';
 
 interface ProgramRatingProps {
   rkasItems: RKASItem[];
   setRkasItems: React.Dispatch<React.SetStateAction<RKASItem[]>>;
+  paguBosp: number;
 }
 
 export const ProgramRating: React.FC<ProgramRatingProps> = ({
   rkasItems,
   setRkasItems,
+  paguBosp,
 }) => {
   const [filterClass, setFilterClass] = useState<string>('All');
   const [editingItem, setEditingItem] = useState<RKASItem | null>(null);
@@ -20,17 +22,7 @@ export const ProgramRating: React.FC<ProgramRatingProps> = ({
   const handleUpdateScore = (id: string, urgency: number, impact: number, alignment: number) => {
     setRkasItems(prev => prev.map((item, idx) => {
       if (item.id === id) {
-        const totalRating = Number(((urgency * 0.4) + (impact * 0.4) + (alignment * 0.2)).toFixed(1));
-        
-        // Auto classification logic based on rating & urgency
-        let classification: ProgramClassification = 'Pilihan';
-        if (totalRating >= 80 || urgency >= 90) {
-          classification = 'Prioritas';
-        } else if (totalRating >= 65) {
-          classification = 'Unggulan';
-        } else {
-          classification = 'Pilihan';
-        }
+        const { totalRating, classification } = classifyFromScores(urgency, impact, alignment);
 
         const schedule =
           classification !== item.classification
@@ -56,16 +48,11 @@ export const ProgramRating: React.FC<ProgramRatingProps> = ({
     e.preventDefault();
     if (!editingItem) return;
 
-    // Recalculate rating
-    const totalRating = Number(((editingItem.urgencyScore * 0.4) + (editingItem.impactScore * 0.4) + (editingItem.raporAlignmentScore * 0.2)).toFixed(1));
-    let classification: ProgramClassification = 'Pilihan';
-    if (totalRating >= 80 || editingItem.urgencyScore >= 90) {
-      classification = 'Prioritas';
-    } else if (totalRating >= 65) {
-      classification = 'Unggulan';
-    } else {
-      classification = 'Pilihan';
-    }
+    const { totalRating, classification } = classifyFromScores(
+      editingItem.urgencyScore,
+      editingItem.impactScore,
+      editingItem.raporAlignmentScore
+    );
 
     const updated = { ...editingItem, totalRating, classification };
 
@@ -98,32 +85,42 @@ export const ProgramRating: React.FC<ProgramRatingProps> = ({
             Berikan penilaian (rating) urgensi, dampak mutu, dan kesesuaian rapor pendidikan untuk otomatis memisahkan program menjadi <strong className="text-rose-600">Prioritas</strong>, <strong className="text-indigo-600">Unggulan</strong>, dan <strong className="text-emerald-600">Pilihan</strong>.
           </p>
         </div>
-        <button
-          onClick={() => {
-            setEditingItem({
-              id: `rkas-${Date.now()}`,
-              kodeRekening: '5.1.02.02.01.0001',
-              namaKegiatan: 'Kegiatan Baru Sekolah',
-              standarSNP: 'Standar Proses',
-              uraianBelanja: 'Uraian belanja kegiatan...',
-              volume: 1,
-              satuan: 'Paket',
-              hargaSatuan: 5000000,
-              totalAnggaran: 5000000,
-              triwulan: 1,
-              urgencyScore: 75,
-              impactScore: 75,
-              raporAlignmentScore: 75,
-              totalRating: 75,
-              classification: 'Unggulan',
-            });
-            setIsModalOpen(true);
-          }}
-          className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium px-4 py-2.5 rounded-xl text-sm transition shadow-md shadow-emerald-600/30 flex items-center space-x-2"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Tambah Program Baru</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={() => setRkasItems(prev => allocateRkasToPagu(prev, paguBosp))}
+            className="bg-slate-900 hover:bg-slate-800 text-white font-medium px-4 py-2.5 rounded-xl text-sm transition flex items-center space-x-2"
+            title="Distribusikan ulang seluruh anggaran berdasarkan klasifikasi agar Sisa Pagu menjadi Rp 0"
+          >
+            <RefreshCw className="w-4 h-4 text-emerald-400" />
+            <span>Salurkan 100% Pagu (Sisa Rp 0)</span>
+          </button>
+          <button
+            onClick={() => {
+              setEditingItem({
+                id: `rkas-${Date.now()}`,
+                kodeRekening: '5.1.02.02.01.0001',
+                namaKegiatan: 'Kegiatan Baru Sekolah',
+                standarSNP: 'Standar Proses',
+                uraianBelanja: 'Uraian belanja kegiatan...',
+                volume: 1,
+                satuan: 'Paket',
+                hargaSatuan: 5000000,
+                totalAnggaran: 5000000,
+                triwulan: 1,
+                urgencyScore: 75,
+                impactScore: 75,
+                raporAlignmentScore: 75,
+                totalRating: 75,
+                classification: 'Unggulan',
+              });
+              setIsModalOpen(true);
+            }}
+            className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium px-4 py-2.5 rounded-xl text-sm transition shadow-md shadow-emerald-600/30 flex items-center space-x-2"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tambah Program Baru</span>
+          </button>
+        </div>
       </div>
 
       {/* Filter Tabs */}

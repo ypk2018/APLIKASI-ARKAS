@@ -15,10 +15,10 @@ import { ReportingView } from './components/ReportingView';
 import { AiAdvisor } from './components/AiAdvisor';
 
 const STORAGE_KEYS = {
-  PROFILE: 'arkas_pintar_profile_v2',
-  ITEMS: 'arkas_pintar_items_v2',
-  META: 'arkas_pintar_meta_v2',
-  SYNCED: 'arkas_pintar_synced_v2',
+  PROFILE: 'arkas_pintar_profile_v3',
+  ITEMS: 'arkas_pintar_items_v3',
+  META: 'arkas_pintar_meta_v3',
+  SYNCED: 'arkas_pintar_synced_v3',
 };
 
 function loadFromStorage<T>(key: string, fallback: T): T {
@@ -120,6 +120,7 @@ export default function App() {
           <ProgramRating 
             rkasItems={rkasItems}
             setRkasItems={setRkasItems}
+            paguBosp={profile.paguBosp}
           />
         )}
 

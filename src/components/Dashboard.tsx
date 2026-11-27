@@ -154,7 +154,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
               Rp {sisaAnggaran.toLocaleString('id-ID')}
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              {sisaAnggaran >= 0 ? 'Alokasi anggaran seimbang' : 'Defisit anggaran terdeteksi'}
+              {sisaAnggaran === 0
+                ? 'Tersalur 100% (Tidak ada saldo sisa)'
+                : sisaAnggaran > 0
+                ? 'Tersedia untuk penyesuaian ke program'
+                : 'Defisit anggaran terdeteksi'}
             </p>
           </div>
         </div>
@@ -222,7 +226,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-600 mb-4">
-            Inovasi peningkatan mutu, prestasi siswa, dan peningkatan skor Rapor Pendidikan strategis.
+            Program Field Trip edukasi, Program Literasi, Program Numerasi, serta peningkatan kompetensi guru.
           </p>
           <div className="bg-white rounded-xl p-3 border border-indigo-100 flex items-center justify-between">
             <span className="text-xs text-slate-500 font-medium">Total Anggaran</span>
@@ -245,7 +249,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-600 mb-4">
-            Kegiatan ekstrakurikuler tambahan, pengembangan lingkungan, dan penunjang opsional.
+            Kegiatan ekstrakurikuler lainnya (kesenian, pramuka, olahraga, klub sains/bahasa) dan lomba prestasi.
           </p>
           <div className="bg-white rounded-xl p-3 border border-emerald-100 flex items-center justify-between">
             <span className="text-xs text-slate-500 font-medium">Total Anggaran</span>

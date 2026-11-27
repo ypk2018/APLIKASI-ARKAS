@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RKASItem, SchoolProfile, ImportMetadata, ProgramClassification } from '../types';
+import { RKASItem, SchoolProfile, ImportMetadata } from '../types';
 import {
   FileSpreadsheet,
   Plus,
@@ -15,7 +15,7 @@ import {
   Download,
   Calendar,
 } from 'lucide-react';
-import { allocateRkasToPagu, inferKodeProgramArkas } from '../utils/rkasAllocator';
+import { allocateRkasToPagu, classifyFromScores, inferKodeProgramArkas } from '../utils/rkasAllocator';
 
 interface RkasManagerProps {
   rkasItems: RKASItem[];
@@ -162,15 +162,11 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
     e.preventDefault();
     if (!editingItem) return;
 
-    const totalRating = Number(
-      ((editingItem.urgencyScore * 0.4) + (editingItem.impactScore * 0.4) + (editingItem.raporAlignmentScore * 0.2)).toFixed(1)
+    const { totalRating, classification } = classifyFromScores(
+      editingItem.urgencyScore,
+      editingItem.impactScore,
+      editingItem.raporAlignmentScore
     );
-    let classification: ProgramClassification = 'Pilihan';
-    if (totalRating >= 80 || editingItem.urgencyScore >= 90) {
-      classification = 'Prioritas';
-    } else if (totalRating >= 65) {
-      classification = 'Unggulan';
-    }
 
     const updated: RKASItem = {
       ...editingItem,
@@ -216,14 +212,17 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
             <span className={`text-base font-bold ${sisaPagu < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
               Rp {sisaPagu.toLocaleString('id-ID')}
             </span>
+            {sisaPagu === 0 && (
+              <span className="block text-[10px] font-bold text-emerald-600">Tersalur 100%</span>
+            )}
           </div>
           <button
             onClick={handleAutoAllocateToPagu}
             className="bg-slate-900 hover:bg-slate-800 text-white font-medium px-3.5 py-2.5 rounded-xl text-xs transition flex items-center space-x-1.5"
-            title="Hitung ulang porsi anggaran & jadwal seluruh kegiatan agar sesuai Pagu BOSP"
+            title="Salurkan 100% anggaran agar tidak ada saldo sisa (Sisa Pagu = Rp 0)"
           >
             <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Sesuaikan ke Pagu</span>
+            <span>Salurkan 100% Pagu</span>
           </button>
           <button
             onClick={handleExportCsvArkas}
@@ -343,7 +342,7 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
             </div>
             <div className="text-[11px] text-rose-700 flex items-center space-x-1 mt-0.5">
               <Calendar className="w-3 h-3" />
-              <span>Jadwal: TW I–IV (Januari - Desember / Rutin &amp; Mendesak)</span>
+              <span>Jadwal: TW I–IV (Operasional Wajib, Listrik, Internet &amp; Asesmen)</span>
             </div>
           </div>
 
@@ -354,7 +353,7 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
             </div>
             <div className="text-[11px] text-indigo-700 flex items-center space-x-1 mt-0.5">
               <Calendar className="w-3 h-3" />
-              <span>Jadwal: TW II–III (April - September / Peningkatan Mutu)</span>
+              <span>Jadwal: TW I–IV (Field Trip, Literasi, Numerasi &amp; Kompetensi Guru)</span>
             </div>
           </div>
 
@@ -365,7 +364,7 @@ export const RkasManager: React.FC<RkasManagerProps> = ({
             </div>
             <div className="text-[11px] text-emerald-700 flex items-center space-x-1 mt-0.5">
               <Calendar className="w-3 h-3" />
-              <span>Jadwal: TW III–IV (Juli - Desember / Ekskul &amp; P5)</span>
+              <span>Jadwal: TW III–IV (Ekstrakurikuler Kesenian, Pramuka, Olahraga &amp; Klub)</span>
             </div>
           </div>
         </div>
